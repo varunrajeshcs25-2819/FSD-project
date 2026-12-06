@@ -74,7 +74,12 @@
     S.hydrateIcons();
     api.session().then(function (s) {
       if (!s) { location.replace('index.html'); return; }
-      if (unlocked()) enter(); else buildGate();
+      return api.accountInfo().then(function (a) {
+        if (!a.onboarded) { location.replace('index.html'); return; }
+        if (a.demo) $('#gateMsg').textContent = 'Enter your 4 digit PIN. The demo PIN is 1234.';
+        else $('#gateMsg').textContent = 'Enter your 4 digit PIN.';
+        if (unlocked()) enter(); else buildGate();
+      });
     });
   }
 
@@ -131,8 +136,8 @@
 
   /* ---------------- overview ---------------- */
   function overview(name) {
-    Promise.all([api.getUsage(st.pid), api.today(st.pid), api.listEmergencies(st.pid), api.listTiles(st.pid)]).then(function (r) {
-      var u = r[0], todayItems = r[1], events = r[2], custom = r[3];
+    Promise.all([api.getUsage(st.pid), api.today(st.pid), api.listEmergencies(st.pid), api.listTiles(st.pid), api.adherence(st.pid, 7), api.insights(st.pid)]).then(function (r) {
+      var u = r[0], todayItems = r[1], events = r[2], custom = r[3], adh = r[4], notes = r[5];
       var d7 = days(7), vals = d7.map(function (d) { return u.daily[d.key] || 0; });
       var max = Math.max.apply(null, vals.concat([1]));
       var sum7 = vals.reduce(function (a, b) { return a + b; }, 0);
@@ -146,18 +151,24 @@
         '<div class="stat"><b>' + vals[6] + '</b><span>Pictures tapped today</span></div>' +
         '<div class="stat"><b>' + sum7 + '</b><span>Pictures tapped in 7 days</span></div>' +
         '<div class="stat"><b>' + done + ' / ' + todayItems.length + '</b><span>Plan items done today</span></div></div>' +
+        '<section class="panel"><h2>This week at a glance</h2><ul class="insights">' + notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>' +
+        '<p class="hint">Generated automatically from taps, routine and SOS history. It describes patterns only and is not medical advice.</p></section>' +
         '<div class="two"><section class="panel"><h2>Taps per day</h2><div class="bars" role="img" aria-label="Taps per day for the last 7 days: ' + vals.join(', ') + '">' +
         d7.map(function (d, i) {
           return '<div class="bars__col' + (d.today ? ' is-today' : '') + '"><span class="bars__val">' + vals[i] + '</span><div class="bars__bar" style="height:' + Math.round(vals[i] / max * 100) + '%"></div><span class="bars__day">' + d.label + '</span></div>';
         }).join('') + '</div></section>' +
-        '<section class="panel"><h2>Most used words</h2><ul class="words">' + top.map(function (id) {
+        '<section class="panel"><h2>Routine completed</h2><div class="bars bars--pct" role="img" aria-label="Share of the daily routine completed: ' + adh.map(function (a) { return a.label + ' ' + (a.pct == null ? 'none planned' : a.pct + '%'); }).join(', ') + '">' +
+        adh.map(function (a) {
+          return '<div class="bars__col' + (a.today ? ' is-today' : '') + '"><span class="bars__val">' + (a.pct == null ? '–' : a.pct + '%') + '</span><div class="bars__bar" style="height:' + (a.pct || 0) + '%"></div><span class="bars__day">' + a.label + '</span></div>';
+        }).join('') + '</div></section></div>' +
+        '<div class="two"><section class="panel"><h2>Most used words</h2><ul class="words">' + top.map(function (id) {
           var t = all.find(function (x) { return x.id === id; }) || { en: id };
           return '<li><span class="emoji" aria-hidden="true">' + (t.emoji || '') + '</span><span>' + esc(t.en) + '</span><span><div class="bar" style="width:' + Math.round(u.usage[id] / topMax * 100) + '%"></div></span><span class="num">' + u.usage[id] + '</span></li>';
-        }).join('') + '</ul></section></div>' +
+        }).join('') + '</ul></section>' +
         '<section class="panel"><h2>Emergency alerts</h2>' + (events.length ? '<ul class="list">' + events.slice(0, 5).map(function (e) {
           var loc = e.lat != null ? '<a href="https://www.google.com/maps?q=' + e.lat.toFixed(6) + ',' + e.lng.toFixed(6) + '" target="_blank" rel="noopener">' + e.lat.toFixed(4) + ', ' + e.lng.toFixed(4) + '</a> · ±' + e.accuracy + ' m' : 'Location not captured';
           return '<li class="list__item"><span class="list__icon" aria-hidden="true">🚨</span><div class="list__body"><span class="list__title">' + esc(S.fmtDateTime(e.ts)) + '</span><span class="list__meta"><span>' + loc + '</span></span></div></li>';
-        }).join('') + '</ul>' : '<p class="list__empty">No emergency alerts yet. When ' + esc(name) + ' presses SOS, the time and location are saved here.</p>') + '</section></div>';
+        }).join('') + '</ul>' : '<p class="list__empty">No emergency alerts yet. When ' + esc(name) + ' presses SOS, the time and location are saved here.</p>') + '</section></div></div>';
     });
   }
 
@@ -338,7 +349,8 @@
 
   /* ---------------- preferences ---------------- */
   function preferences(name) {
-    api.getSettings(st.pid).then(function (s) {
+    Promise.all([api.getSettings(st.pid), api.accountInfo()]).then(function (r) {
+      var s = r[0], acct = r[1];
       $('#view').innerHTML = '<div class="view">' + head('Preferences', 'Settings for ' + name + '’s board.') +
         '<div class="two"><section class="panel"><h2>Speech and display</h2>' +
         '<div class="field"><label for="sWait">Pause before speaking</label><div class="range"><input id="sWait" type="range" min="0" max="3000" step="250" value="' + s.waitMs + '"><output id="sWaitOut" for="sWait">' + (s.waitMs / 1000).toFixed(2).replace(/0$/, '') + ' s</output></div>' +
@@ -353,8 +365,8 @@
         '<div class="field"><label for="pinOld">Current PIN</label><input id="pinOld" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>' +
         '<div class="field"><label for="pinNew">New PIN (4 digits)</label><input id="pinNew" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>' +
         '<p class="error" id="pinErr" role="alert" hidden></p><div class="actions"><button class="btn btn--primary" type="submit">Change PIN</button></div>' +
-        '<hr style="border:0;border-top:1px solid var(--line);width:100%"><h2>Demo data</h2><p class="hint">Restores the sample people, plan, contacts and usage.</p>' +
-        '<div class="actions"><button class="btn" type="button" id="resetBtn">Reset demo data</button><button class="btn btn--quiet" type="button" id="outBtn">' + S.icon('exit') + 'Sign out</button></div></form></div></div>';
+        '<hr style="border:0;border-top:1px solid var(--line);width:100%"><h2>' + (acct.demo ? 'Demo data' : 'Account') + '</h2>' + (acct.demo ? '<p class="hint">Restores the sample people, plan, contacts and usage.</p>' : '<p class="hint">Signed in as ' + esc(acct.email) + '.</p>') +
+        '<div class="actions"><button class="btn" type="button" id="tourBtn">Replay the user tour</button>' + (acct.demo ? '<button class="btn" type="button" id="resetBtn">Reset demo data</button>' : '') + '<button class="btn btn--quiet" type="button" id="outBtn">' + S.icon('exit') + 'Sign out</button></div></form></div></div>';
 
       var save = function (patch) { api.setSettings(patch, st.pid).then(function (n) { S.applyDisplay(n); say('Saved.'); }); };
       $('#sWait').addEventListener('input', function (e) { $('#sWaitOut').textContent = (e.target.value / 1000).toFixed(2).replace(/0$/, '') + ' s'; });
@@ -368,9 +380,10 @@
         api.changePin($('#pinOld').value, $('#pinNew').value).then(function () { say('PIN changed.'); $('#pinOld').value = ''; $('#pinNew').value = ''; $('#pinErr').hidden = true; })
           .catch(function (err) { var el = $('#pinErr'); el.textContent = err.message; el.hidden = false; });
       });
-      $('#resetBtn').addEventListener('click', function () {
-        var b = $('#resetBtn');
-        if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Press again to confirm'; return; }
+      $('#tourBtn').addEventListener('click', function () { api.setSettings({ tourDone: false }, st.pid).then(function () { say('The tour will show next time the board opens.'); }); });
+      var rb = $('#resetBtn');
+      if (rb) rb.addEventListener('click', function () {
+        if (rb.dataset.sure !== '1') { rb.dataset.sure = '1'; rb.textContent = 'Press again to confirm'; return; }
         api.resetDemo().then(function () { location.reload(); });
       });
       $('#outBtn').addEventListener('click', function () { api.logout().then(function () { try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {} location.href = 'index.html'; }); });
