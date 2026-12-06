@@ -1,37 +1,40 @@
 # Sparsh
 
 A free talking picture board for people who cannot speak. English, Hindi and Kannada.
-Front end by Hamsini, backend by Varun (Postgres).
+Front end by Hamsini, Supabase PostgreSQL backend by Varun.
 
 ## Run it
 
 ```bash
-cd sparsh
-python3 -m http.server 5500
+cd frontend
+python -m http.server 5500
 ```
 
-Open <http://localhost:5500>. Use localhost (or https), not `file://`, for GPS, the microphone and ARASAAC pictograms.
+Open <http://localhost:5500>. Use `localhost` (or `https`), not `file://`, for GPS, the microphone, ARASAAC pictograms, and Supabase Auth.
 
 | Page | What it is |
 |---|---|
 | `index.html` | The board the user taps: pictures, sentence strip, Today plan, quick phrases, SOS |
 | `caregiver.html` | Separate caregiver window behind a PIN (demo PIN `1234`): overview, daily plan, emergency contacts, picture tiles, preferences |
 
-The two windows share data. Change the plan in the caregiver window and the board updates without a refresh.
+The two windows share live data via Supabase Realtime (across devices) and `BroadcastChannel` (instant cross-tab sync).
 
 ## Files
 
 ```
-index.html          board
-caregiver.html      caregiver window
-css/style.css       all styles (tokens at the top)
-js/data.js          vocabulary and Hindi/Kannada interface text
-js/api.js           the ONLY data layer, promise based  <- Varun replaces this
-js/common.js        helpers (icons, time formatting, toast)
-js/speech.js        text to speech with the 1 s wait
-js/symbols.js       ARASAAC lookup with a cache
-js/board.js         board logic, Today plan, emergency screen
-js/caregiver.js     caregiver logic
+frontend/
+  index.html          board + caregiver sign-in / sign-up
+  caregiver.html      caregiver window
+  css/style.css       all styles (tokens at the top)
+  js/data.js          vocabulary and Hindi/Kannada interface text
+  js/api.js           Supabase data layer (Auth, PostgreSQL, RPCs, Storage, Realtime)
+  js/common.js        helpers (icons, time formatting, toast)
+  js/speech.js        text to speech with configurable wait
+  js/symbols.js       ARASAAC lookup with a cache
+  js/board.js         board logic, Today plan, emergency screen
+  js/caregiver.js     caregiver logic
+supabase/
+  schema.sql          PostgreSQL schema, RLS policies, RPC functions, Storage bucket, Realtime
 ```
 
 ## Features added in this version

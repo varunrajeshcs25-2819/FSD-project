@@ -28,9 +28,11 @@
         <label for="loginPass">Password</label>
         <input id="loginPass" type="password" autocomplete="current-password">
       </div>
+      <p class="error" id="loginErr" role="alert" hidden></p>
       <button class="btn btn--primary btn--block" type="submit" id="loginGo">Sign in</button>
-      <button class="btn btn--block" type="button" id="loginDemo">Continue with the demo account</button>
-      <p class="hint">Prototype: any email works. Data stays in this browser.</p>
+      <button class="btn btn--block" type="button" id="loginSignup">Create caregiver account</button>
+      <button class="btn btn--quiet btn--block" type="button" id="loginDemo">Continue with the demo account</button>
+      <p class="hint">Sign in, create an account, or continue with the shared demo account.</p>
     </form>
   </div>
 
@@ -76,6 +78,7 @@
   <!-- Emergency -->
   <div class="emergency" id="emergency" role="alertdialog" aria-modal="true" aria-labelledby="emTitle" hidden></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/data.js"></script>
   <script src="js/api.js"></script>
   <script src="js/common.js"></script>

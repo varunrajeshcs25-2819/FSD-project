@@ -15,7 +15,18 @@
     api.session().then(function (s) {
       if (!s) showLogin(); else return start();
     });
-    api.onChange(function () { refreshData().then(renderAll); });
+    api.onChange(function () {
+      if (!st.pid) return;
+      Promise.all([api.profiles(), api.activeProfile()]).then(function (r) {
+        st.profiles = r[0];
+        if (st.pid !== r[1]) st.sentence = [];
+        st.pid = r[1];
+        return refreshData();
+      }).then(function () {
+        S.lang = st.settings.lang || 'en';
+        renderAll();
+      }).catch(function () {});
+    });
     setInterval(function () { refreshPlan().then(function () { renderNow(); if (st.tab === 'today') renderPanel(); }); }, 60000);
   }
 
@@ -49,11 +60,48 @@
   function refreshPlan() { return api.today(st.pid).then(function (p) { st.plan = p; }); }
 
   /* ---------------- static wiring ---------------- */
+  function showLoginErr(msg) {
+    var el = $('#loginErr');
+    if (!el) { if (msg) S.toast(msg); return; }
+    el.textContent = msg || '';
+    el.hidden = !msg;
+  }
+  function setLoginBusy(busy) {
+    ['#loginGo', '#loginSignup', '#loginDemo'].forEach(function (sel) {
+      var b = $(sel);
+      if (b) b.disabled = !!busy;
+    });
+  }
+
   function wireStatic() {
     $('#loginForm').addEventListener('submit', function (e) {
-      e.preventDefault(); api.login($('#loginEmail').value.trim()).then(start);
+      e.preventDefault();
+      showLoginErr('');
+      setLoginBusy(true);
+      api.login($('#loginEmail').value.trim(), $('#loginPass').value)
+        .then(start)
+        .catch(function (err) { showLoginErr(err.message || 'Sign in failed'); })
+        .finally(function () { setLoginBusy(false); });
     });
-    $('#loginDemo').addEventListener('click', function () { api.login('demo@sparsh.app').then(start); });
+    var signupBtn = $('#loginSignup');
+    if (signupBtn) {
+      signupBtn.addEventListener('click', function () {
+        showLoginErr('');
+        setLoginBusy(true);
+        api.signup($('#loginEmail').value.trim(), $('#loginPass').value)
+          .then(start)
+          .catch(function (err) { showLoginErr(err.message || 'Sign up failed'); })
+          .finally(function () { setLoginBusy(false); });
+      });
+    }
+    $('#loginDemo').addEventListener('click', function () {
+      showLoginErr('');
+      setLoginBusy(true);
+      api.login('demo@sparsh.app')
+        .then(start)
+        .catch(function (err) { showLoginErr(err.message || 'Demo sign in failed'); })
+        .finally(function () { setLoginBusy(false); });
+    });
 
     $('#profile').addEventListener('change', function (e) {
       api.setActiveProfile(e.target.value).then(function () { st.pid = e.target.value; st.sentence = []; return refreshData(); })

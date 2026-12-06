@@ -324,7 +324,8 @@
       if (draft.photo) tile.photo = draft.photo;
       if (draft.symbolId) tile.symbolId = draft.symbolId;
       if (draft.audio) tile.audio = draft.audio;
-      api.addTile(tile, st.pid).then(function () { say('Tile added to the board.'); tiles(name); });
+      api.addTile(tile, st.pid).then(function () { say('Tile added to the board.'); tiles(name); })
+        .catch(function (err) { showT(err.message || 'Could not add tile.'); });
     });
     S.$$('[data-rm]').forEach(function (b) {
       b.addEventListener('click', function () {
