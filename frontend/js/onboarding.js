@@ -68,10 +68,10 @@
           }
           if (d.step === 1) {
             return '<p class="hint">Add up to three. In an emergency the board shows these numbers with Call and Text buttons.</p>' + d.contacts.map(function (c, i) {
-              return '<fieldset class="contact-row"><legend>Contact ' + (i + 1) + (i === 0 ? ' (required)' : '') + '</legend>' +
+              return '<fieldset class="contact-row"><legend>Contact ' + (i + 1) + (i === 0 ? ' (required)' : ' (optional)') + '</legend>' +
                 '<div class="field"><label for="obCn' + i + '">Name</label><input id="obCn' + i + '" type="text" maxlength="40" autocomplete="off" value="' + esc(c.name) + '"></div>' +
                 '<div class="field"><label for="obCp' + i + '">Phone</label><input id="obCp' + i + '" type="tel" inputmode="tel" autocomplete="off" placeholder="+91 98450 00000" value="' + esc(c.phone) + '"></div>' +
-                '<div class="field"><label for="obCr' + i + '">Relation (optional)</label><input id="obCr' + i + '" type="text" maxlength="30" value="' + esc(c.relation) + '"></div></fieldset>';
+                '<div class="field"><label for="obCr' + i + '">Relation</label><input id="obCr' + i + '" type="text" maxlength="30" placeholder="Mother" value="' + esc(c.relation) + '"></div></fieldset>';
             }).join('');
           }
           if (d.step === 2) {
@@ -86,7 +86,7 @@
         }
 
         function draw(err) {
-          root.innerHTML = '<form class="wiz" id="wiz" novalidate>' +
+          root.innerHTML = '<form class="wiz wiz--fixed" id="wiz" novalidate>' +
             '<ol class="steps" aria-hidden="true">' + [0, 1, 2, 3].map(function (i) { return '<li' + (i <= d.step ? ' class="is-on"' : '') + '></li>'; }).join('') + '</ol>' +
             '<p class="steps__label">Step ' + (d.step + 1) + ' of 4</p>' +
             '<h1 id="wizTitle" tabindex="-1">' + esc(TITLES[d.step]) + '</h1>' +
@@ -94,7 +94,7 @@
             '<p class="error" role="alert"' + (err ? '' : ' hidden') + '>' + esc(err) + '</p>' +
             '<div class="wiz__nav"><button type="button" class="btn" id="wizBack"' + (d.step === 0 ? ' style="visibility:hidden"' : '') + '>Back</button>' +
             '<button type="submit" class="btn btn--primary">' + (d.step === 3 ? 'Finish setup' : 'Next') + '</button></div></form>';
-          var first = root.querySelector('input'); if (first) first.focus();
+          var first = root.querySelector('input:not([type=checkbox]):not([type=time]):not([type=radio])'); if (first) first.focus({ preventScroll: true });
           $('#wizBack').addEventListener('click', function () { read(); d.step -= 1; draw(''); });
           $('#wiz').addEventListener('submit', function (e) {
             e.preventDefault(); read();

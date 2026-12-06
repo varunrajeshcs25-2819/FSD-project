@@ -437,21 +437,26 @@ button.chip:hover { border-color: var(--ink); border-bottom-color: var(--c); }
 .check input { width: 22px; height: 22px; accent-color: var(--brand); }
 
 /* Onboarding and tour */
-.wiz { width: min(560px, 100%); display: grid; gap: 18px; padding: 28px 24px; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--surface); }
+.wiz { width: min(560px, 100%); display: grid; gap: 16px; padding: 28px 28px 24px; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--surface); }
+.wiz--fixed { height: min(660px, calc(100vh - 32px)); grid-template-rows: auto auto auto minmax(0, 1fr) auto; align-content: start; }
 .wiz h1 { font-size: 1.5rem; }
 .steps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .steps li { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
 .steps li.is-on { background: var(--brand); }
-.steps__label { color: var(--mute); font-size: .875rem; }
-.wiz__body { display: grid; gap: 14px; }
-.wiz__nav { display: flex; justify-content: space-between; gap: 8px; }
-.wiz fieldset.contact-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-m); }
-.wiz fieldset.contact-row legend { padding: 0 6px; font-weight: 500; font-size: .9rem; }
-.wiz .contact-row .field:last-child { grid-column: 1 / -1; }
-.routine { display: grid; gap: 8px; }
-.routine__row { display: grid; grid-template-columns: 1fr 120px; align-items: center; gap: 10px; }
+.steps__label { color: var(--mute); font-size: .875rem; margin-top: -6px; }
+.wiz__body { display: grid; gap: 14px; align-content: start; min-height: 0; overflow-y: auto; padding: 2px; margin: -2px; }
+.wiz__body > .hint:first-child { margin-top: -6px; }
+.wiz__nav { display: flex; justify-content: space-between; gap: 8px; padding-top: 4px; }
+.wiz .error { margin: -4px 0 0; }
+.wiz .seg { display: flex; width: 100%; }
+.wiz .seg label { flex: 1; }
+.wiz .contact-row { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-m); display: grid; grid-template-columns: 1.1fr 1.1fr .8fr; gap: 10px; }
+.wiz .contact-row legend { padding: 0 6px; font-weight: 500; font-size: .875rem; }
+.wiz .contact-row .field > label { font-size: .8125rem; color: var(--mute); }
+.routine { display: grid; gap: 6px; }
+.routine__row { display: grid; grid-template-columns: minmax(0, 1fr) 148px; align-items: center; gap: 10px; }
 .routine__row .check { min-height: 44px; }
-.routine__row input[type="time"] { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-m); background: var(--surface); }
+.routine__row input[type="time"] { width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-m); background: var(--surface); }
 .tour .wiz { text-align: center; justify-items: center; }
 .tour__demo { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
 .tour__demo .tile { width: 150px; }
@@ -496,7 +501,10 @@ button.chip:hover { border-color: var(--ink); border-bottom-color: var(--c); }
   .plan__time { min-width: 62px; }
   .dock { padding-left: 12px; padding-right: 12px; }
   .dock .btn { padding: 0 14px; }
-  .row2, .contact-form fieldset { grid-template-columns: 1fr; }
+  .row2, .contact-form fieldset, .wiz .contact-row { grid-template-columns: 1fr; }
+  .wiz { padding: 20px 16px 16px; }
+  .wiz--fixed { height: calc(100dvh - 32px); }
+  .routine__row { grid-template-columns: minmax(0, 1fr) 132px; }
   .stats { grid-template-columns: 1fr; }
   .stat + .stat { border-left: 0; border-top: 1px solid var(--line); }
   .words li { grid-template-columns: 28px 80px minmax(0, 1fr) 28px; }
