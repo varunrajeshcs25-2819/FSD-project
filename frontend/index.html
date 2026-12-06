@@ -14,12 +14,21 @@
 <body>
   <a class="skip" href="#main">Skip to the picture board</a>
 
-  <!-- Sign in -->
+  <!-- Caregiver sign in -->
   <div class="login" id="login" hidden>
     <form class="login__card" id="loginForm" novalidate>
       <div class="brand__mark" aria-hidden="true">स्</div>
-      <h1 id="loginTitle">Sparsh</h1>
+      <h1>Sparsh</h1>
       <p class="hint" id="loginSub"></p>
+      <div class="seg" role="group" aria-label="Sign in or create an account">
+        <button type="button" id="modeIn" aria-pressed="true">Sign in</button>
+        <button type="button" id="modeUp" aria-pressed="false">Create account</button>
+      </div>
+      <p class="hint" id="roleNote">Caregivers sign in here. The person who uses the board never needs a password.</p>
+      <div class="field" id="nameWrap" hidden>
+        <label for="loginName">Your name</label>
+        <input id="loginName" type="text" autocomplete="name">
+      </div>
       <div class="field">
         <label for="loginEmail">Email</label>
         <input id="loginEmail" type="email" autocomplete="email" placeholder="you@example.com">
@@ -30,11 +39,14 @@
       </div>
       <p class="error" id="loginErr" role="alert" hidden></p>
       <button class="btn btn--primary btn--block" type="submit" id="loginGo">Sign in</button>
-      <button class="btn btn--block" type="button" id="loginSignup">Create caregiver account</button>
-      <button class="btn btn--quiet btn--block" type="button" id="loginDemo">Continue with the demo account</button>
-      <p class="hint">Sign in, create an account, or continue with the shared demo account.</p>
+      <button class="btn btn--block" type="button" id="loginDemo">Try the demo account</button>
+      <p class="hint">Prototype: accounts and data stay in this browser.</p>
     </form>
   </div>
+
+  <!-- Caregiver onboarding and the user's first-time tour -->
+  <div class="login" id="onboard" hidden></div>
+  <div class="login tour" id="tour" role="dialog" aria-modal="true" aria-labelledby="tourTitle" hidden></div>
 
   <header class="top">
     <div class="top__bar">
@@ -84,6 +96,7 @@
   <script src="js/common.js"></script>
   <script src="js/speech.js"></script>
   <script src="js/symbols.js"></script>
+  <script src="js/onboarding.js"></script>
   <script src="js/board.js"></script>
 </body>
 </html>

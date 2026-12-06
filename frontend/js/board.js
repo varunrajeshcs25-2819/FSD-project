@@ -12,9 +12,7 @@
   function boot() {
     S.hydrateIcons();
     wireStatic();
-    api.session().then(function (s) {
-      if (!s) showLogin(); else return start();
-    });
+    begin();
     api.onChange(function () {
       if (!st.pid) return;
       Promise.all([api.profiles(), api.activeProfile()]).then(function (r) {
@@ -30,10 +28,33 @@
     setInterval(function () { refreshPlan().then(function () { renderNow(); if (st.tab === 'today') renderPanel(); }); }, 60000);
   }
 
+  /* sign in -> caregiver onboarding (first time) -> board (-> user tour first time) */
+  function begin() {
+    return api.session().then(function (sess) {
+      if (!sess) return showLogin();
+      return api.accountInfo().then(function (a) {
+        $('#login').hidden = true;
+        if (!a.onboarded) return S.onboarding.run().then(start);
+        return start();
+      });
+    });
+  }
+
+  var mode = 'in';
   function showLogin() {
     $('#login').hidden = false;
     S.lang = 'en';
     $('#loginSub').textContent = S.t('loginSub');
+    setMode('in');
+  }
+  function setMode(m) {
+    mode = m;
+    $('#modeIn').setAttribute('aria-pressed', String(m === 'in'));
+    $('#modeUp').setAttribute('aria-pressed', String(m === 'up'));
+    $('#nameWrap').hidden = m !== 'up';
+    $('#loginGo').textContent = m === 'in' ? 'Sign in' : 'Create account';
+    $('#loginPass').setAttribute('autocomplete', m === 'in' ? 'current-password' : 'new-password');
+    $('#loginErr').hidden = true;
   }
 
   function start() {
@@ -46,6 +67,7 @@
       S.speech.waitMs = st.settings.waitMs;
       $('#login').hidden = true;
       renderAll();
+      if (!st.settings.tourDone) runTour();
     });
   }
 
@@ -60,48 +82,23 @@
   function refreshPlan() { return api.today(st.pid).then(function (p) { st.plan = p; }); }
 
   /* ---------------- static wiring ---------------- */
-  function showLoginErr(msg) {
-    var el = $('#loginErr');
-    if (!el) { if (msg) S.toast(msg); return; }
-    el.textContent = msg || '';
-    el.hidden = !msg;
-  }
-  function setLoginBusy(busy) {
-    ['#loginGo', '#loginSignup', '#loginDemo'].forEach(function (sel) {
-      var b = $(sel);
-      if (b) b.disabled = !!busy;
-    });
-  }
-
   function wireStatic() {
+    $('#modeIn').addEventListener('click', function () { setMode('in'); });
+    $('#modeUp').addEventListener('click', function () { setMode('up'); });
+    function busy(on) { ['#loginGo', '#loginDemo', '#modeIn', '#modeUp'].forEach(function (q) { $(q).disabled = !!on; }); }
+    function loginFail(err) { var el = $('#loginErr'); el.textContent = (err && err.message) || 'Something went wrong. Try again.'; el.hidden = false; }
+    function run(promise) {
+      $('#loginErr').hidden = true; busy(true);
+      return promise.then(begin).catch(loginFail).then(function () { busy(false); });
+    }
+    $('#modeIn').addEventListener('click', function () { setMode('in'); });
+    $('#modeUp').addEventListener('click', function () { setMode('up'); });
     $('#loginForm').addEventListener('submit', function (e) {
       e.preventDefault();
-      showLoginErr('');
-      setLoginBusy(true);
-      api.login($('#loginEmail').value.trim(), $('#loginPass').value)
-        .then(start)
-        .catch(function (err) { showLoginErr(err.message || 'Sign in failed'); })
-        .finally(function () { setLoginBusy(false); });
+      var email = $('#loginEmail').value.trim(), pass = $('#loginPass').value;
+      run(mode === 'in' ? api.login(email, pass) : api.signup($('#loginName').value, email, pass));
     });
-    var signupBtn = $('#loginSignup');
-    if (signupBtn) {
-      signupBtn.addEventListener('click', function () {
-        showLoginErr('');
-        setLoginBusy(true);
-        api.signup($('#loginEmail').value.trim(), $('#loginPass').value)
-          .then(start)
-          .catch(function (err) { showLoginErr(err.message || 'Sign up failed'); })
-          .finally(function () { setLoginBusy(false); });
-      });
-    }
-    $('#loginDemo').addEventListener('click', function () {
-      showLoginErr('');
-      setLoginBusy(true);
-      api.login('demo@sparsh.app')
-        .then(start)
-        .catch(function (err) { showLoginErr(err.message || 'Demo sign in failed'); })
-        .finally(function () { setLoginBusy(false); });
-    });
+    $('#loginDemo').addEventListener('click', function () { run(api.loginDemo()); });
 
     $('#profile').addEventListener('change', function (e) {
       api.setActiveProfile(e.target.value).then(function () { st.pid = e.target.value; st.sentence = []; return refreshData(); })
@@ -193,24 +190,23 @@
     return t.emoji ? '<span class="emoji" aria-hidden="true">' + t.emoji + '</span>' : '';
   }
 
+  var sugSeq = 0;
   function renderSuggest() {
-    var box = $('#suggest'), ids = [], label;
-    var last = st.sentence[st.sentence.length - 1];
-    if (last) {
-      label = S.t('next');
-      ids = Object.keys(st.pairs).filter(function (k) { return k.indexOf(last.id + '>') === 0; })
-        .sort(function (a, b) { return st.pairs[b] - st.pairs[a]; }).slice(0, 4)
-        .map(function (k) { return k.split('>')[1]; });
-    } else {
-      label = S.t('rightNow');
-      var h = new Date().getHours();
-      ids = (h >= 20 || h < 6) ? ['sleep', 'brush', 'tired'] : (h === 7 || h === 8 || h === 12 || h === 13 || h === 19) ? ['water', 'rice', 'banana'] : ['water', 'toilet', 'school'];
-    }
-    var tiles = ids.map(tileById).filter(Boolean);
-    box.innerHTML = tiles.length ? '<small>' + esc(label) + '</small>' + tiles.map(function (t) {
-      return '<button type="button" class="pill" data-id="' + esc(t.id) + '">' + (t.emoji ? t.emoji + ' ' : '') + esc(S.label(t)) + '</button>';
-    }).join('') : '';
-    S.$$('button', box).forEach(function (b) { b.addEventListener('click', function () { addTile(tileById(b.dataset.id)); }); });
+    var box = $('#suggest'), seq = ++sugSeq;
+    var prev = st.sentence.map(function (t) { return t.id; });
+    var label = st.sentence.length ? S.t('next') : S.t('rightNow');
+    Promise.all([api.predictNext(prev, st.pid), api.expand(st.sentence, S.lang)]).then(function (r) {
+      if (seq !== sugSeq) return;
+      var tiles = r[0].map(tileById).filter(Boolean), polite = r[1];
+      var html = tiles.length ? '<small>' + esc(label) + '</small>' + tiles.map(function (t) {
+        return '<button type="button" class="pill" data-id="' + esc(t.id) + '">' + (t.emoji ? t.emoji + ' ' : '') + esc(S.label(t)) + '</button>';
+      }).join('') : '';
+      if (polite) html += '<button type="button" class="pill pill--ai" data-polite="1">' + S.icon('spark') + esc(S.t('polite')) + ': “' + esc(polite) + '”</button>';
+      box.innerHTML = html;
+      S.$$('button[data-id]', box).forEach(function (b) { b.addEventListener('click', function () { addTile(tileById(b.dataset.id)); }); });
+      var pb = $('[data-polite]', box);
+      if (pb) pb.addEventListener('click', function () { S.speech.now(polite, 'en'); });
+    });
   }
 
   function nextItem() {
@@ -303,9 +299,9 @@
   /* ---------------- speaking ---------------- */
   function addTile(t) {
     if (!t) return;
-    var prev = st.sentence[st.sentence.length - 1];
+    var prev = st.sentence[st.sentence.length - 1], prev2 = st.sentence[st.sentence.length - 2];
     st.sentence.push(t);
-    api.logTap(t.id, prev && prev.id, st.pid).then(function () { return api.getUsage(st.pid); }).then(function (u) { st.pairs = u.pairs; renderSuggest(); });
+    api.logTap(t.id, prev && prev.id, st.pid, prev2 && prev2.id);
     renderSentence(); renderSuggest();
     S.speech.say(sentenceText(), S.lang, singleAudio());
   }
@@ -317,13 +313,40 @@
     S.speech.say(S.fmtTime(x.time, x.lang) + '. ' + x.title, x.lang || S.lang);
   }
 
+  /* ---------------- first-time tour for the user ---------------- */
+  function runTour() {
+    var el = $('#tour'), n = 0, M = 3;
+    el.hidden = false;
+    function finish() {
+      S.speech.cancel(); el.hidden = true; el.innerHTML = '';
+      api.setSettings({ tourDone: true }, st.pid).then(function (x) { st.settings = x; });
+    }
+    function draw() {
+      var demo = '';
+      if (n === 0) demo = '<div class="tour__demo"><button type="button" class="tile c-o" id="tourTile"><span class="tile__pic"><span class="emoji" aria-hidden="true">💧</span></span><span class="tile__label">' + esc(S.label({ en: 'water', hi: 'पानी', kn: 'ನೀರು' })) + '</span></button></div>';
+      if (n === 1) demo = '<div class="tour__demo"><span class="chip c-y"><span class="emoji">🙋</span>' + esc(S.label({ en: 'I', hi: 'मैं', kn: 'ನಾನು' })) + '</span><span class="chip c-g"><span class="emoji">🤲</span>' + esc(S.label({ en: 'want', hi: 'चाहिए', kn: 'ಬೇಕು' })) + '</span><span class="chip c-o"><span class="emoji">💧</span>' + esc(S.label({ en: 'water', hi: 'पानी', kn: 'ನೀರು' })) + '</span></div>';
+      if (n === 2) demo = '<div class="tour__demo"><span class="btn btn--danger tour__sos">' + S.icon('alert') + esc(S.t('sos')) + '</span></div>';
+      el.innerHTML = '<div class="wiz"><p class="steps__label">' + esc(S.t('tourStep', { n: n + 1, m: M })) + '</p>' +
+        '<h1 id="tourTitle" tabindex="-1">' + esc(S.t('tour' + (n + 1) + 'Title')) + '</h1><p>' + esc(S.t('tour' + (n + 1) + 'Body')) + '</p>' + demo +
+        '<div class="wiz__nav" style="width:100%"><button type="button" class="btn btn--quiet" id="tourSkip">' + esc(S.t('tourSkip')) + '</button>' +
+        '<button type="button" class="btn btn--primary" id="tourNext">' + esc(n === M - 1 ? S.t('tourStart') : S.t('tourNext')) + '</button></div></div>';
+      $('#tourSkip').addEventListener('click', finish);
+      $('#tourNext').addEventListener('click', function () { if (n === M - 1) finish(); else { n += 1; draw(); } });
+      var tt = $('#tourTile'); if (tt) tt.addEventListener('click', function () { S.speech.now(S.label({ en: 'water', hi: 'पानी', kn: 'ನೀರು' }), S.lang); });
+      $('#tourNext').focus();
+      S.speech.now(S.t('tour' + (n + 1) + 'Title'), S.lang);
+    }
+    draw();
+  }
+
   /* ---------------- emergency ---------------- */
   function openEmergency() {
     var name = (st.profiles.find(function (p) { return p.id === st.pid; }) || {}).name || '';
-    st.em = { name: name, pos: null, error: null, eventId: null, watch: null };
+    st.em = { name: name, pos: null, error: null, logged: null, watch: null };
     S.speech.cancel();
     S.speech.now(S.SOS_TEXT[S.langIndex()], S.lang, { rate: 1 });   // no delay in an emergency
-    api.logEmergency({ lat: null, lng: null, accuracy: null, note: 'SOS pressed' }, st.pid).then(function (ev) { st.em.eventId = ev.id; });
+    st.em.logged = api.logEmergency({ lat: null, lng: null, accuracy: null, note: 'SOS pressed' }, st.pid)
+      .then(function (ev) { return ev.id; }).catch(function () { return null; });
     renderEmergency();
     $('#emergency').hidden = false;
     document.body.style.overflow = 'hidden';
@@ -340,7 +363,11 @@
       if (!best || pos.coords.accuracy <= best.accuracy + 5) {
         st.em.pos = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy) };
         renderEmergency();
-        if (st.em.eventId) api.updateEmergency(st.em.eventId, { lat: st.em.pos.lat, lng: st.em.pos.lng, accuracy: st.em.pos.accuracy, note: 'SOS pressed, location captured' }, st.pid);
+        var em = st.em, pos = em.pos, pid = st.pid;
+        // Wait for the event to exist first: the position can arrive before the save finishes.
+        em.logged.then(function (id) {
+          if (id) api.updateEmergency(id, { lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, note: 'SOS pressed, location captured' }, pid).catch(function () {});
+        });
       }
     }, function (err) {
       if (!st.em.pos) { st.em.error = err && err.code === 1 ? 'denied' : 'failed'; renderEmergency(); }
