@@ -35,6 +35,7 @@
     play: '<path class="solid" d="M8 5v14l11-7z"/>',
     stop: '<rect class="solid" x="6" y="6" width="12" height="12" rx="1"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16v4M17 18h4"/>',
     users: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>'
   };
   S.icon = function (name, cls) {

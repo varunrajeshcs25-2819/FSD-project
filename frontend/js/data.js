@@ -135,6 +135,20 @@
     noVoice: ['This device has no {lang} voice. Install one in system settings for spoken output.', 'इस डिवाइस में {lang} आवाज़ नहीं है। बोलने के लिए सिस्टम सेटिंग में इंस्टॉल करें।', 'ಈ ಸಾಧನದಲ್ಲಿ {lang} ಧ್ವನಿ ಇಲ್ಲ. ಮಾತಿಗಾಗಿ ಸಿಸ್ಟಮ್ ಸೆಟ್ಟಿಂಗ್‌ನಲ್ಲಿ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ.']
   };
 
+  Object.assign(S.UI, {
+    tourStep: ['Step {n} of {m}', 'चरण {n} / {m}', 'ಹಂತ {n} / {m}'],
+    tourSkip: ['Skip', 'छोड़ें', 'ಬಿಟ್ಟುಬಿಡಿ'],
+    tourNext: ['Next', 'आगे', 'ಮುಂದೆ'],
+    tourStart: ['Start talking', 'बोलना शुरू करें', 'ಮಾತು ಆರಂಭಿಸಿ'],
+    tour1Title: ['Tap a picture to speak', 'बोलने के लिए चित्र दबाएँ', 'ಮಾತನಾಡಲು ಚಿತ್ರ ಒತ್ತಿ'],
+    tour1Body: ['Try it. Tap the picture below.', 'कोशिश करें। नीचे का चित्र दबाएँ।', 'ಪ್ರಯತ್ನಿಸಿ. ಕೆಳಗಿನ ಚಿತ್ರವನ್ನು ಒತ್ತಿ.'],
+    tour2Title: ['Make a sentence', 'वाक्य बनाएँ', 'ವಾಕ್ಯ ಮಾಡಿ'],
+    tour2Body: ['Tap more pictures. Sparsh waits a moment, then says the whole sentence. Press Speak to talk right away.', 'और चित्र दबाएँ। Sparsh थोड़ा रुककर पूरा वाक्य बोलेगा। तुरंत बोलने के लिए बोलें दबाएँ।', 'ಇನ್ನಷ್ಟು ಚಿತ್ರ ಒತ್ತಿ. Sparsh ಸ್ವಲ್ಪ ಕಾದು ಪೂರ್ಣ ವಾಕ್ಯ ಹೇಳುತ್ತದೆ. ತಕ್ಷಣ ಹೇಳಲು ಹೇಳಿ ಒತ್ತಿ.'],
+    tour3Title: ['Need help? Press SOS', 'मदद चाहिए? SOS दबाएँ', 'ಸಹಾಯ ಬೇಕೇ? SOS ಒತ್ತಿ'],
+    tour3Body: ['It says "I need help" and shows where you are, so your people can call you.', 'यह "मुझे मदद चाहिए" बोलता है और आपकी जगह दिखाता है, ताकि आपके लोग कॉल कर सकें।', 'ಇದು "ನನಗೆ ಸಹಾಯ ಬೇಕು" ಎಂದು ಹೇಳಿ ನೀವು ಎಲ್ಲಿದ್ದೀರಿ ತೋರಿಸುತ್ತದೆ.'],
+    polite: ['Say it politely', 'विनम्रता से बोलें', 'ವಿನಯದಿಂದ ಹೇಳಿ']
+  });
+
   S.t = function (key, vars) {
     var row = S.UI[key];
     if (!row) return key;
