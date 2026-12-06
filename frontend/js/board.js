@@ -1,0 +1,358 @@
+/* Sparsh board: sentence builder, delayed speech, Today plan, emergency. */
+(function (S) {
+  'use strict';
+  var $ = S.$, esc = S.esc, api = S.api;
+
+  var st = {
+    pid: null, profiles: [], settings: null, custom: [], pairs: {}, plan: [],
+    tab: 'core', sentence: [], contacts: [], em: null
+  };
+
+  /* ---------------- start ---------------- */
+  function boot() {
+    S.hydrateIcons();
+    wireStatic();
+    api.session().then(function (s) {
+      if (!s) showLogin(); else return start();
+    });
+    api.onChange(function () { refreshData().then(renderAll); });
+    setInterval(function () { refreshPlan().then(function () { renderNow(); if (st.tab === 'today') renderPanel(); }); }, 60000);
+  }
+
+  function showLogin() {
+    $('#login').hidden = false;
+    S.lang = 'en';
+    $('#loginSub').textContent = S.t('loginSub');
+  }
+
+  function start() {
+    return Promise.all([api.profiles(), api.activeProfile()]).then(function (r) {
+      st.profiles = r[0]; st.pid = r[1];
+      return refreshData();
+    }).then(function () {
+      S.lang = st.settings.lang || 'en';
+      S.applyDisplay(st.settings);
+      S.speech.waitMs = st.settings.waitMs;
+      $('#login').hidden = true;
+      renderAll();
+    });
+  }
+
+  function refreshData() {
+    return Promise.all([api.getSettings(st.pid), api.listTiles(st.pid), api.getUsage(st.pid), api.listContacts(st.pid), api.today(st.pid)])
+      .then(function (r) {
+        st.settings = r[0]; st.custom = r[1]; st.pairs = r[2].pairs; st.contacts = r[3]; st.plan = r[4];
+        S.applyDisplay(st.settings);
+        S.speech.waitMs = st.settings.waitMs;
+      });
+  }
+  function refreshPlan() { return api.today(st.pid).then(function (p) { st.plan = p; }); }
+
+  /* ---------------- static wiring ---------------- */
+  function wireStatic() {
+    $('#loginForm').addEventListener('submit', function (e) {
+      e.preventDefault(); api.login($('#loginEmail').value.trim()).then(start);
+    });
+    $('#loginDemo').addEventListener('click', function () { api.login('demo@sparsh.app').then(start); });
+
+    $('#profile').addEventListener('change', function (e) {
+      api.setActiveProfile(e.target.value).then(function () { st.pid = e.target.value; st.sentence = []; return refreshData(); })
+        .then(function () { S.lang = st.settings.lang || 'en'; renderAll(); });
+    });
+    $('#symBtn').addEventListener('click', function () { setSetting({ symbols: !st.settings.symbols }); });
+
+    $('#speakBtn').addEventListener('click', speakSentence);
+    $('#backBtn').addEventListener('click', function () { S.speech.cancel(); st.sentence.pop(); renderSentence(); renderSuggest(); });
+    $('#clearBtn').addEventListener('click', function () { S.speech.cancel(); st.sentence = []; renderSentence(); renderSuggest(); });
+
+    S.speech.onWait = function (running, ms) {
+      var w = $('#wait');
+      w.classList.remove('is-running');
+      if (running) { void w.offsetWidth; w.style.animationDuration = ms + 'ms'; w.classList.add('is-running'); }
+    };
+    S.speech.onNoVoice = function (label) { S.toast(S.t('noVoice', { lang: label })); };
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && st.em) closeEmergency();
+    });
+  }
+
+  function setSetting(patch) {
+    return api.setSettings(patch, st.pid).then(function (s) {
+      st.settings = s; S.lang = s.lang; S.applyDisplay(s); S.speech.waitMs = s.waitMs; renderAll();
+    });
+  }
+
+  /* ---------------- render ---------------- */
+  function renderAll() {
+    document.documentElement.lang = S.lang;
+    renderChrome(); renderSentence(); renderSuggest(); renderNow(); renderTabs(); renderPanel(); renderDock();
+  }
+
+  function renderChrome() {
+    var sel = $('#profile');
+    sel.innerHTML = st.profiles.map(function (p) {
+      return '<option value="' + esc(p.id) + '"' + (p.id === st.pid ? ' selected' : '') + '>' + esc(p.name) + '</option>';
+    }).join('');
+
+    var seg = $('#langSeg');
+    seg.innerHTML = S.LANGS.map(function (l) {
+      return '<button type="button" data-lang="' + l.code + '" aria-pressed="' + (l.code === S.lang) + '" lang="' + l.code + '">' + l.label + '</button>';
+    }).join('');
+    S.$$('button', seg).forEach(function (b) {
+      b.addEventListener('click', function () { setSetting({ lang: b.dataset.lang }); });
+    });
+
+    var sym = $('#symBtn');
+    sym.setAttribute('aria-pressed', String(!!st.settings.symbols));
+    $('#symLabel').textContent = S.t('symbols');
+    $('#cgLabel').textContent = S.t('caregiver');
+    $('#speakLabel').textContent = S.t('speak');
+    $('#backBtn').setAttribute('aria-label', S.t('back'));
+    $('#backBtn').title = S.t('back');
+    $('#clearBtn').setAttribute('aria-label', S.t('clear'));
+    $('#clearBtn').title = S.t('clear');
+    $('#cgLink').title = S.t('caregiver');
+  }
+
+  function tileById(id) {
+    return S.allTiles(st.custom).find(function (t) { return t.id === id; });
+  }
+
+  function picHTML(t, cls) {
+    if (t.photo) return '<img class="is-photo" src="' + esc(t.photo) + '" alt="">';
+    if (t.symbolId && /^https?:$/.test(location.protocol)) return '<img src="' + esc(S.symbols.url(t.symbolId)) + '" alt="">';
+    if (t.emoji) return '<span class="emoji" aria-hidden="true">' + t.emoji + '</span>';
+    return '<span class="initial c-' + (t.colour || 'n') + '" aria-hidden="true">' + esc((t.en || '?').charAt(0).toUpperCase()) + '</span>';
+  }
+
+  function renderSentence() {
+    var box = $('#sentence');
+    if (!st.sentence.length) { box.innerHTML = '<span class="sentence__empty">' + esc(S.t('tapToBuild')) + '</span>'; }
+    else {
+      box.innerHTML = st.sentence.map(function (t, i) {
+        var pic = st.settings.symbols ? '<span class="chip__pic">' + picHTML(t) + '</span>' : '';
+        return '<span class="chip c-' + (t.colour || 'n') + '">' + (st.settings.symbols ? thumb(t) : '') + esc(S.label(t)) + '</span>';
+      }).join('');
+      box.scrollLeft = box.scrollWidth;
+    }
+    var empty = !st.sentence.length;
+    $('#backBtn').disabled = empty; $('#clearBtn').disabled = empty; $('#speakBtn').disabled = empty;
+  }
+  function thumb(t) {
+    if (t.photo) return '<img src="' + esc(t.photo) + '" alt="">';
+    if (t.symbolId && /^https?:$/.test(location.protocol)) return '<img src="' + esc(S.symbols.url(t.symbolId)) + '" alt="">';
+    return t.emoji ? '<span class="emoji" aria-hidden="true">' + t.emoji + '</span>' : '';
+  }
+
+  function renderSuggest() {
+    var box = $('#suggest'), ids = [], label;
+    var last = st.sentence[st.sentence.length - 1];
+    if (last) {
+      label = S.t('next');
+      ids = Object.keys(st.pairs).filter(function (k) { return k.indexOf(last.id + '>') === 0; })
+        .sort(function (a, b) { return st.pairs[b] - st.pairs[a]; }).slice(0, 4)
+        .map(function (k) { return k.split('>')[1]; });
+    } else {
+      label = S.t('rightNow');
+      var h = new Date().getHours();
+      ids = (h >= 20 || h < 6) ? ['sleep', 'brush', 'tired'] : (h === 7 || h === 8 || h === 12 || h === 13 || h === 19) ? ['water', 'rice', 'banana'] : ['water', 'toilet', 'school'];
+    }
+    var tiles = ids.map(tileById).filter(Boolean);
+    box.innerHTML = tiles.length ? '<small>' + esc(label) + '</small>' + tiles.map(function (t) {
+      return '<button type="button" class="pill" data-id="' + esc(t.id) + '">' + (t.emoji ? t.emoji + ' ' : '') + esc(S.label(t)) + '</button>';
+    }).join('') : '';
+    S.$$('button', box).forEach(function (b) { b.addEventListener('click', function () { addTile(tileById(b.dataset.id)); }); });
+  }
+
+  function nextItem() {
+    var now = S.nowHHMM();
+    var open = st.plan.filter(function (x) { return !x.done; });
+    return open.find(function (x) { return x.time >= now; }) || open[0] || null;
+  }
+
+  function renderNow() {
+    var box = $('#now'), n = nextItem();
+    if (!n) { box.innerHTML = ''; return; }
+    box.innerHTML = '<small>' + esc(S.t('upNext')) + '</small>' +
+      '<button type="button" class="chip chip--next" id="nextBtn"><span class="emoji" aria-hidden="true">' + esc(n.icon) + '</span>' +
+      '<span class="chip__time">' + esc(S.fmtTime(n.time)) + '</span><span>' + esc(n.title) + '</span></button>';
+    $('#nextBtn').addEventListener('click', function () { st.tab = 'today'; renderTabs(); renderPanel(); speakItem(n); });
+  }
+
+  function renderTabs() {
+    var left = st.plan.filter(function (x) { return !x.done; }).length;
+    var html = '<button role="tab" class="tab tab--today" id="tab-today" aria-selected="' + (st.tab === 'today') + '" data-tab="today">' +
+      S.icon('cal') + esc(S.t('today')) + (left ? '<span class="tab__badge">' + left + '</span>' : '') + '</button>';
+    html += S.CATS.map(function (c) {
+      return '<button role="tab" class="tab" aria-selected="' + (st.tab === c[0]) + '" data-tab="' + c[0] + '">' + esc(c[S.langIndex() + 1]) + '</button>';
+    }).join('');
+    if (st.custom.length) html += '<button role="tab" class="tab" aria-selected="' + (st.tab === 'mine') + '" data-tab="mine">' + esc(st.profiles.find(function (p) { return p.id === st.pid; }).name) + '</button>';
+    $('#tabs').innerHTML = html;
+    S.$$('.tab', $('#tabs')).forEach(function (b) {
+      b.addEventListener('click', function () { st.tab = b.dataset.tab; renderTabs(); renderPanel(); });
+    });
+  }
+
+  function renderPanel() {
+    var p = $('#panel');
+    if (st.tab === 'today') return renderToday(p);
+    var tiles = st.tab === 'mine' ? st.custom.map(function (t) { return Object.assign({}, t); })
+      : S.allTiles([]).filter(function (t) { return t.cat === st.tab; }).concat(st.custom.filter(function (t) { return t.cat === st.tab; }));
+    p.innerHTML = '<div class="grid">' + tiles.map(function (t) {
+      var word = t.custom ? '' : ' data-word="' + esc(t.en) + '"';
+      var sub = S.lang !== 'en' ? '<span class="tile__sub" lang="en">' + esc(t.en) + '</span>' : '';
+      return '<button type="button" class="tile c-' + (t.colour || 'n') + '" data-id="' + esc(t.id) + '">' +
+        (st.settings.symbols ? '<span class="tile__pic"' + word + '>' + picHTML(t) + '</span>' : '') +
+        '<span class="tile__label">' + esc(S.label(t)) + '</span>' + sub + '</button>';
+    }).join('') + '</div>';
+    S.$$('.tile', p).forEach(function (b) { b.addEventListener('click', function () { addTile(tileById(b.dataset.id)); }); });
+    if (st.settings.symbols) S.symbols.hydrate(p);
+  }
+
+  function renderToday(p) {
+    var total = st.plan.length, done = st.plan.filter(function (x) { return x.done; }).length;
+    var next = nextItem();
+    var head = '<div class="today"><div class="today__head"><h2>' + esc(S.t('todayPlan')) + '</h2>' +
+      '<p class="today__count">' + esc(S.fmtDay()) + '</p>';
+    if (total) {
+      head += '<p class="today__count">' + esc(done === total ? S.t('allDone') : S.t('leftOf', { n: done, m: total })) + '</p>' +
+        '<div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + done + '"><span style="width:' + Math.round(done / total * 100) + '%"></span></div>';
+    }
+    head += '</div>';
+    if (!total) { p.innerHTML = head + '<p class="plan__empty">' + esc(S.t('nothingPlanned')) + '</p></div>'; return; }
+    p.innerHTML = head + '<ul class="plan">' + st.plan.map(function (x) {
+      var cls = 'plan__item' + (x.done ? ' is-done' : '') + (next && next.id === x.id ? ' is-next' : '');
+      return '<li class="' + cls + '"><button type="button" class="plan__say" data-say="' + esc(x.id) + '">' +
+        '<span class="plan__time">' + esc(S.fmtTime(x.time)) + '</span><span class="plan__icon" aria-hidden="true">' + esc(x.icon) + '</span>' +
+        '<span class="plan__title">' + esc(x.title) + (next && next.id === x.id ? '<span class="tag">' + esc(S.t('upNext')) + '</span>' : '') + '</span></button>' +
+        '<button type="button" class="plan__check" data-done="' + esc(x.id) + '" aria-pressed="' + x.done + '" aria-label="' + esc(x.done ? S.t('markUndone') : S.t('markDone')) + ': ' + esc(x.title) + '">' + S.icon('check') + '</button></li>';
+    }).join('') + '</ul></div>';
+    S.$$('[data-say]', p).forEach(function (b) {
+      b.addEventListener('click', function () { speakItem(st.plan.find(function (x) { return x.id === b.dataset.say; })); });
+    });
+    S.$$('[data-done]', p).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var it = st.plan.find(function (x) { return x.id === b.dataset.done; });
+        api.setDone(it.id, !it.done, st.pid).then(refreshPlan).then(function () { renderNow(); renderTabs(); renderPanel(); });
+      });
+    });
+  }
+
+  function renderDock() {
+    var dock = $('#dock');
+    var i = S.langIndex();
+    dock.innerHTML = S.QUICK.map(function (q, n) {
+      var cls = q[3] === 'yes' ? ' dock__yes' : q[3] === 'no' ? ' dock__no' : '';
+      return '<button type="button" class="btn' + cls + '" data-q="' + n + '">' + esc(S.QUICK_SHORT[n][i]) + '</button>';
+    }).join('') + '<button type="button" class="btn dock__sos" id="sosBtn">' + S.icon('alert') + '<span>' + esc(S.t('sos')) + '</span></button>';
+    S.$$('[data-q]', dock).forEach(function (b) {
+      b.addEventListener('click', function () { S.speech.say(S.QUICK[+b.dataset.q][i], S.lang); });
+    });
+    $('#sosBtn').addEventListener('click', openEmergency);
+  }
+
+  /* ---------------- speaking ---------------- */
+  function addTile(t) {
+    if (!t) return;
+    var prev = st.sentence[st.sentence.length - 1];
+    st.sentence.push(t);
+    api.logTap(t.id, prev && prev.id, st.pid).then(function () { return api.getUsage(st.pid); }).then(function (u) { st.pairs = u.pairs; renderSuggest(); });
+    renderSentence(); renderSuggest();
+    S.speech.say(sentenceText(), S.lang, singleAudio());
+  }
+  function sentenceText() { return st.sentence.map(function (t) { return S.label(t); }).join(' '); }
+  function singleAudio() { return st.sentence.length === 1 && st.sentence[0].audio ? { audio: st.sentence[0].audio } : {}; }
+  function speakSentence() { if (st.sentence.length) S.speech.now(sentenceText(), S.lang, singleAudio()); }
+  function speakItem(x) {
+    if (!x) return;
+    S.speech.say(S.fmtTime(x.time, x.lang) + '. ' + x.title, x.lang || S.lang);
+  }
+
+  /* ---------------- emergency ---------------- */
+  function openEmergency() {
+    var name = (st.profiles.find(function (p) { return p.id === st.pid; }) || {}).name || '';
+    st.em = { name: name, pos: null, error: null, eventId: null, watch: null };
+    S.speech.cancel();
+    S.speech.now(S.SOS_TEXT[S.langIndex()], S.lang, { rate: 1 });   // no delay in an emergency
+    api.logEmergency({ lat: null, lng: null, accuracy: null, note: 'SOS pressed' }, st.pid).then(function (ev) { st.em.eventId = ev.id; });
+    renderEmergency();
+    $('#emergency').hidden = false;
+    document.body.style.overflow = 'hidden';
+    $('#emClose').focus();
+    locate();
+  }
+
+  function locate() {
+    st.em.error = null; st.em.pos = null; renderEmergency();
+    if (!navigator.geolocation) { st.em.error = 'unsupported'; return renderEmergency(); }
+    if (st.em.watch != null) navigator.geolocation.clearWatch(st.em.watch);
+    st.em.watch = navigator.geolocation.watchPosition(function (pos) {
+      var best = st.em.pos;
+      if (!best || pos.coords.accuracy <= best.accuracy + 5) {
+        st.em.pos = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy) };
+        renderEmergency();
+        if (st.em.eventId) api.updateEmergency(st.em.eventId, { lat: st.em.pos.lat, lng: st.em.pos.lng, accuracy: st.em.pos.accuracy, note: 'SOS pressed, location captured' }, st.pid);
+      }
+    }, function (err) {
+      if (!st.em.pos) { st.em.error = err && err.code === 1 ? 'denied' : 'failed'; renderEmergency(); }
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  }
+
+  function mapUrl(p) { return 'https://www.google.com/maps?q=' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6); }
+  function helpMessage() {
+    var m = S.t('helpMsg', { name: st.em.name });
+    if (st.em.pos) m += ' ' + S.t('locFound') + ': ' + mapUrl(st.em.pos) + ' (' + S.t('accuracy', { m: st.em.pos.accuracy }) + ')';
+    return m;
+  }
+
+  function renderEmergency() {
+    var el = $('#emergency'), em = st.em, loc;
+    if (em.pos) {
+      loc = '<strong>' + esc(S.t('locFound')) + '</strong><span class="coords">' + em.pos.lat.toFixed(5) + ', ' + em.pos.lng.toFixed(5) + '</span><br>' +
+        '<span>' + esc(S.t('accuracy', { m: em.pos.accuracy })) + '</span>' +
+        '<div class="emergency__row"><a class="btn btn--light btn--sm" href="' + mapUrl(em.pos) + '" target="_blank" rel="noopener">' + S.icon('pin') + esc(S.t('openMap')) + '</a>' +
+        '<button type="button" class="btn btn--outline-light btn--sm" id="emShare">' + S.icon('share') + 'Share</button></div>';
+    } else if (em.error) {
+      loc = '<strong>' + esc(S.t('locFound')) + '</strong><span>' + esc(S.t('locFail')) + '</span>' +
+        '<div class="emergency__row"><button type="button" class="btn btn--outline-light btn--sm" id="emRetry">' + esc(S.t('retry')) + '</button></div>';
+    } else {
+      loc = '<strong>' + esc(S.t('locFound')) + '</strong><span>' + esc(S.t('locFinding')) + '</span>';
+    }
+
+    var msg = encodeURIComponent(helpMessage());
+    var contacts = st.contacts.length ? '<ul class="contacts">' + st.contacts.map(function (c) {
+      return '<li class="contact"><div><div class="contact__name">' + esc(c.name) + '</div><div class="contact__num">' + esc(c.relation ? c.relation + ' · ' : '') + esc(c.phone) + '</div></div>' +
+        '<div class="contact__actions"><a class="btn btn--danger" href="tel:' + esc(c.phone) + '">' + S.icon('phone') + esc(S.t('callBtn')) + '</a>' +
+        '<a class="btn" href="sms:' + esc(c.phone) + '?body=' + msg + '">' + S.icon('msg') + esc(S.t('textBtn')) + '</a></div></li>';
+    }).join('') + '</ul>' : '<p>' + esc(S.t('noContacts')) + '</p>';
+
+    el.innerHTML = '<div class="emergency__panel">' +
+      '<h2 class="emergency__title" id="emTitle">' + esc(S.t('sosTitle')) + '</h2>' +
+      '<div class="emergency__loc" aria-live="polite">' + loc + '</div>' +
+      '<div><h3>' + esc(S.t('contactsHead')) + '</h3>' + contacts + '</div>' +
+      '<a class="btn btn--light" href="tel:112">' + S.icon('phone') + esc(S.t('call112')) + '</a>' +
+      '<div class="actions"><button type="button" class="btn btn--outline-light" id="emAgain">' + S.icon('speak') + esc(S.t('speakAgain')) + '</button>' +
+      '<button type="button" class="btn btn--outline-light" id="emClose">' + esc(S.t('imOk')) + '</button></div></div>';
+
+    var again = $('#emAgain'); if (again) again.onclick = function () { S.speech.now(S.SOS_TEXT[S.langIndex()], S.lang, { rate: 1 }); };
+    var close = $('#emClose'); if (close) close.onclick = closeEmergency;
+    var retry = $('#emRetry'); if (retry) retry.onclick = locate;
+    var share = $('#emShare');
+    if (share) share.onclick = function () {
+      var text = helpMessage();
+      if (navigator.share) navigator.share({ text: text }).catch(function () {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { S.toast('Copied'); }, function () {});
+    };
+  }
+
+  function closeEmergency() {
+    if (st.em && st.em.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(st.em.watch);
+    st.em = null;
+    $('#emergency').hidden = true; $('#emergency').innerHTML = '';
+    document.body.style.overflow = '';
+    $('#sosBtn') && $('#sosBtn').focus();
+  }
+
+  document.addEventListener('DOMContentLoaded', boot);
+})(window.Sparsh);
