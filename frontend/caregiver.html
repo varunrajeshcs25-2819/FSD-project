@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sparsh Caregiver</title>
+  <meta name="theme-color" content="#2f7d4f">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Noto+Sans+Devanagari:wght@400;500;700&family=Noto+Sans+Kannada:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip" href="#view">Skip to content</a>
+
+  <!-- PIN gate -->
+  <div class="gate" id="gate">
+    <div class="gate__card">
+      <div class="brand__mark" aria-hidden="true">स्</div>
+      <h1>Caregiver area</h1>
+      <p class="hint" id="gateMsg">Enter your 4 digit PIN. The demo PIN is 1234.</p>
+      <div class="dots" id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <p class="error" id="gateErr" role="alert" hidden></p>
+      <div class="pad" id="pad"></div>
+      <a class="btn btn--quiet" href="index.html">Back to the picture board</a>
+    </div>
+  </div>
+
+  <div class="cg" id="app" hidden>
+    <aside class="cg__side">
+      <a class="brand" href="index.html" aria-label="Back to the picture board">
+        <span class="brand__mark" aria-hidden="true">स्</span>
+        <span><span class="brand__name">Sparsh</span><span class="brand__sub">Caregiver</span></span>
+      </a>
+      <div class="field">
+        <label for="cgProfile">Managing</label>
+        <select class="field-select" id="cgProfile"></select>
+      </div>
+      <nav class="cg__nav" id="nav" aria-label="Caregiver sections"></nav>
+      <div class="cg__foot">
+        <a class="btn" href="index.html"><span data-icon="home"></span>Open the board</a>
+        <button class="btn btn--quiet" id="lockBtn" type="button"><span data-icon="lock"></span>Lock</button>
+      </div>
+    </aside>
+    <main class="cg__main" id="view" tabindex="-1"></main>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/symbols.js"></script>
+  <script src="js/caregiver.js"></script>
+</body>
+</html>
