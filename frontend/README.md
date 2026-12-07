@@ -62,6 +62,12 @@ Pictograms by Sergio Palao for [ARASAAC](https://arasaac.org), Gobierno de Arago
 2. Authorised redirect URI: `https://<your-project-ref>.supabase.co/auth/v1/callback`.
 3. Supabase -> Authentication -> Providers -> Google -> paste the Client ID and Secret, enable it, save.
 
+## Two kinds of account
+
+- **Caregiver** (email or Google): sets up the person, contacts, daily plan and pictures; protected by a 4 digit PIN.
+- **User** (email or Google): the person who talks. They open the board with a one-time code from the caregiver (caregiver area -> User access). Users can use the board, tick plan items and send SOS. They cannot edit contacts, plan, pictures, PIN or codes (enforced by Postgres row level security, not just the screens).
+- Run `supabase/schema.sql`, then `patch_001_onboarding_and_smart_features.sql`, then `patch_002_user_accounts.sql`.
+
 ## What each screen does
 
-Welcome screens (first visit) -> choose caregiver or person using Sparsh -> sign in (Google or email) -> 5 step caregiver setup (person, emergency contacts, daily plan, PIN, location check) -> board -> 3 step tour for the person. Speech waits 1 second by default (set in Preferences); SOS speaks immediately.
+First screen: Caregiver or "I use Sparsh" -> sign in / sign up (Google or email). Caregiver: 5 step setup (person, emergency contacts, daily plan, PIN, location check) -> board. User: type the board code -> board -> 3 step tour. Speech waits 1 second by default (set in Preferences); SOS speaks immediately.
