@@ -538,3 +538,52 @@ button.chip:hover { border-color: var(--ink); border-bottom-color: var(--c); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---- sign in extras, welcome screens, location box (v3) ---- */
+.login__card { text-align: left; }
+.login__card .brand__mark { justify-self: start; }
+.btn--google { gap: 10px; background: #fff; }
+.or { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--mute); font-size: .8125rem; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.link { justify-self: start; padding: 6px 0; border: 0; background: none; color: var(--brand-d, var(--brand)); font: inherit; font-size: .875rem; text-decoration: underline; cursor: pointer; min-height: 36px; }
+.link[hidden] { display: none; }
+.error.is-info { color: var(--brand-d, var(--brand)); }
+.btn--icon { padding: 0 12px; min-width: 48px; }
+
+.welcome { text-align: center; }
+.welcome .steps { margin-bottom: 4px; }
+.welcome__art { display: grid; place-items: center; width: 132px; height: 132px; margin: 8px auto 0; border-radius: 50%; background: var(--brand-t, #e6f0e9); font-size: 3.6rem; line-height: 1; }
+.welcome__text { text-align: center; align-content: start; }
+.welcome__text h1 { font-size: 1.6rem; }
+.welcome__text p { margin: 0; color: var(--mute); line-height: 1.55; }
+.welcome .wiz__body { text-align: left; }
+.welcome__text { text-align: center !important; }
+.role { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 14px; width: 100%; padding: 16px; text-align: left; border: 1.5px solid var(--line-strong); border-radius: var(--radius-m); background: var(--surface); font: inherit; color: inherit; cursor: pointer; min-height: 76px; }
+.role:hover, .role:focus-visible { border-color: var(--brand); background: var(--brand-t, #e6f0e9); }
+.role__ico { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--brand-t, #e6f0e9); font-size: 1.6rem; }
+.role strong { display: block; font-size: 1.0625rem; }
+.role span span { display: block; color: var(--mute); font-size: .9rem; margin-top: 2px; }
+
+.summary { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.45; }
+.locbox { display: grid; gap: 8px; justify-items: start; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--bg); }
+.locbox p { margin: 0; }
+.locbox .ok { color: var(--brand-d, var(--brand)); font-weight: 500; }
+.locbox .bad { color: var(--danger); font-weight: 500; }
+.contact__actions { flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .welcome__art { width: 104px; height: 104px; font-size: 2.9rem; }
+}
+
+/* ---- v3 fixes: welcome card layout, sign-in toggle, SOS contact buttons on phones ---- */
+.welcome.wiz--fixed { display: flex; flex-direction: column; gap: 16px; }
+.welcome .wiz__body { flex: 1 1 auto; }
+.welcome .wiz__nav { margin-top: auto; }
+.login__card .seg { display: flex; width: 100%; }
+.login__card .seg button { flex: 1; }
+.contact__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 560px) {
+  .contact__actions { display: grid; grid-template-columns: 1fr 1fr 52px; align-items: stretch; }
+  .contact__actions .btn { padding-left: 10px; padding-right: 10px; justify-content: center; }
+  .contact__actions .btn--icon { padding: 0; min-width: 0; }
+}
+.welcome h1:focus, .wiz h1:focus { outline: none; }

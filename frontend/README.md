@@ -46,3 +46,22 @@ Demo account: `demo@sparsh.app`, caregiver PIN `1234`. Any other account starts 
 
 ## Credits
 Pictograms by Sergio Palao for [ARASAAC](https://arasaac.org), Gobierno de Aragon, licence CC BY-NC-SA. Keep this credit, and keep use non-commercial.
+
+## Deploying on Vercel (what we do for the demo)
+
+1. Push the repo to GitHub (branch `main` or `frontend-sparsh`).
+2. vercel.com -> Add New Project -> import the repo.
+3. Set **Root Directory** to `frontend`. Framework preset: **Other**. Leave Build Command and Output Directory empty. Deploy.
+4. Copy the live address (for example `https://sparsh-xyz.vercel.app`).
+5. In Supabase -> Authentication -> URL Configuration: set **Site URL** to that address and add `https://sparsh-xyz.vercel.app/**` and `http://localhost:5500/**` under **Redirect URLs**.
+6. Open the live address on a phone. HTTPS is what makes location (GPS), the microphone and install-to-home-screen work. Over plain `http://` on a phone, location is blocked by the browser.
+
+## Google sign in
+
+1. Google Cloud Console -> APIs & Services -> OAuth consent screen (External, add your email as a test user) -> Credentials -> Create OAuth client ID (Web application).
+2. Authorised redirect URI: `https://<your-project-ref>.supabase.co/auth/v1/callback`.
+3. Supabase -> Authentication -> Providers -> Google -> paste the Client ID and Secret, enable it, save.
+
+## What each screen does
+
+Welcome screens (first visit) -> choose caregiver or person using Sparsh -> sign in (Google or email) -> 5 step caregiver setup (person, emergency contacts, daily plan, PIN, location check) -> board -> 3 step tour for the person. Speech waits 1 second by default (set in Preferences); SOS speaks immediately.
