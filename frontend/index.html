@@ -6,6 +6,12 @@
   <title>Sparsh</title>
   <meta name="description" content="Sparsh is a free talking picture board for people who cannot speak. English, Hindi and Kannada.">
   <meta name="theme-color" content="#2f7d4f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Sparsh">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Noto+Sans+Devanagari:wght@400;500;700&family=Noto+Sans+Kannada:wght@400;500;700&display=swap">
@@ -14,24 +20,31 @@
 <body>
   <a class="skip" href="#main">Skip to the picture board</a>
 
-  <!-- Caregiver sign in -->
+  <!-- Welcome screens (first visit) -->
+  <div class="login" id="welcome" hidden></div>
+
+  <!-- Sign in -->
   <div class="login" id="login" hidden>
     <form class="login__card" id="loginForm" novalidate>
       <div class="brand__mark" aria-hidden="true">स्</div>
-      <h1>Sparsh</h1>
+      <h1 id="loginTitle">Sparsh</h1>
       <p class="hint" id="loginSub"></p>
+      <button class="btn btn--block btn--google" type="button" id="loginGoogle">
+        <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+        <span>Continue with Google</span>
+      </button>
+      <p class="or" aria-hidden="true"><span>or use your email</span></p>
       <div class="seg" role="group" aria-label="Sign in or create an account">
         <button type="button" id="modeIn" aria-pressed="true">Sign in</button>
         <button type="button" id="modeUp" aria-pressed="false">Create account</button>
       </div>
-      <p class="hint" id="roleNote">Caregivers sign in here. The person who uses the board never needs a password.</p>
       <div class="field" id="nameWrap" hidden>
         <label for="loginName">Your name</label>
         <input id="loginName" type="text" autocomplete="name">
       </div>
       <div class="field">
         <label for="loginEmail">Email</label>
-        <input id="loginEmail" type="email" autocomplete="email" placeholder="you@example.com">
+        <input id="loginEmail" type="email" autocomplete="email" inputmode="email" autocapitalize="off" placeholder="you@gmail.com">
       </div>
       <div class="field">
         <label for="loginPass">Password</label>
@@ -39,8 +52,10 @@
       </div>
       <p class="error" id="loginErr" role="alert" hidden></p>
       <button class="btn btn--primary btn--block" type="submit" id="loginGo">Sign in</button>
-      <button class="btn btn--block" type="button" id="loginDemo">Try the demo account</button>
-      <p class="hint">Prototype: accounts and data stay in this browser.</p>
+      <button class="link" type="button" id="loginForgot">Forgot password?</button>
+      <button class="btn btn--block" type="button" id="loginDemo">Try the demo (sample data)</button>
+      <p class="hint" id="roleNote"></p>
+      <button class="link" type="button" id="loginBack">&larr; Back to the welcome screens</button>
     </form>
   </div>
 
@@ -96,6 +111,7 @@
   <script src="js/common.js"></script>
   <script src="js/speech.js"></script>
   <script src="js/symbols.js"></script>
+  <script src="js/welcome.js"></script>
   <script src="js/onboarding.js"></script>
   <script src="js/board.js"></script>
 </body>

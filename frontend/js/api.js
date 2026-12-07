@@ -8,7 +8,12 @@
   var ACTIVE_KEY = 'sparsh.activeProfile.v1';
   var BUCKET = 'sparsh-media';
 
-  var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+
+  /* Where Supabase sends people back to after Google sign-in, email confirmation and password reset. */
+  function appUrl() { return location.origin + location.pathname.replace(/[^\/]*$/, ''); }
 
   function dateKey(d) {
     d = d || new Date();
@@ -24,12 +29,13 @@
     return true;
   }
 
+  /* Repairs text that was stored with the wrong encoding (UTF-8 bytes read as Windows-1252,
+     e.g. "ðŸª¥" for the toothbrush emoji). Leaves correct text untouched. */
   var CP1252 = { 0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88, 0x2030: 0x89, 0x0160: 0x8A, 0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92, 0x201C: 0x93, 0x201D: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x02DC: 0x98, 0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B, 0x0153: 0x9C, 0x017E: 0x9E, 0x0178: 0x9F };
-  var LEAD = new RegExp('[' + String.fromCharCode(0xC2) + '-' + String.fromCharCode(0xF4) + ']');
   function fixText(str) {
     var out = str;
     for (var pass = 0; pass < 2; pass++) {
-      if (!LEAD.test(out)) break;
+      if (!/[\u00C2-\u00F4]/.test(out)) break;
       var bytes = [], ok = true;
       for (var i = 0; i < out.length; i++) {
         var c = out.charCodeAt(i);
@@ -48,6 +54,7 @@
     if (v && typeof v === 'object') { var o = {}; Object.keys(v).forEach(function (k) { o[k] = repair(v[k]); }); return o; }
     return v;
   }
+  S.fixText = fixText;
 
   function check(res) {
     if (res.error) throw new Error(res.error.message || 'Request failed');
@@ -67,7 +74,7 @@
   function displayName(user) {
     var m = user.user_metadata || {};
     if (user.email === 'demo@sparsh.app') return 'Demo caregiver';
-    return m.name || (user.email || '').split('@')[0];
+    return m.name || m.full_name || (user.email || '').split('@')[0];
   }
 
   /* In-memory copy of the prediction data for the active person (refreshed every minute). */
@@ -199,16 +206,44 @@
       if (!em || em.indexOf('@') < 1) return Promise.reject(new Error('Enter a valid email address'));
       if (pw.length < 6) return Promise.reject(new Error('Password must be at least 6 characters'));
 
-      return sb.auth.signUp({ email: em, password: pw, options: { data: { name: nm } } }).then(function (res) {
+      return sb.auth.signUp({ email: em, password: pw, options: { data: { name: nm }, emailRedirectTo: appUrl() } }).then(function (res) {
         if (res.error) throw new Error(res.error.message);
+        var u = res.data && res.data.user;
+        if (u && u.identities && u.identities.length === 0) throw new Error('An account with this email already exists. Choose Sign in instead.');
         if (!res.data || !res.data.session) {
-          throw new Error('Account created! Please confirm your email before signing in.');
+          var info = new Error('Account created. We sent a confirmation link to ' + em + '. Open it, then come back and sign in.');
+          info.info = true; throw info;
         }
         return sb.rpc('ensure_user_seeded').then(function () {
           ensureRealtime();
           return { email: res.data.user.email, name: displayName(res.data.user) };
         });
       });
+    },
+
+    /* Sign in with a Google account. The browser leaves the page and comes back signed in. */
+    loginGoogle: function () {
+      return sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: appUrl(), queryParams: { prompt: 'select_account' } } })
+        .then(function (res) { if (res.error) throw new Error(res.error.message); });
+    },
+
+    resetPassword: function (email) {
+      var em = (email || '').trim();
+      if (!em || em.indexOf('@') < 1) return Promise.reject(new Error('Type your email address above first.'));
+      return sb.auth.resetPasswordForEmail(em, { redirectTo: appUrl() }).then(function (res) {
+        if (res.error) throw new Error(res.error.message);
+        return true;
+      });
+    },
+
+    updatePassword: function (pw) {
+      if (!pw || pw.length < 6) return Promise.reject(new Error('Password must be at least 6 characters'));
+      return sb.auth.updateUser({ password: pw }).then(function (res) { if (res.error) throw new Error(res.error.message); return true; });
+    },
+
+    /* Calls fn() when the person arrived from a password-reset email. */
+    onRecovery: function (fn) {
+      sb.auth.onAuthStateChange(function (event) { if (event === 'PASSWORD_RECOVERY') fn(); });
     },
 
     loginDemo: function () { return API.login('demo@sparsh.app'); },
@@ -253,6 +288,7 @@
     session: function () {
       return sb.auth.getSession().then(function (res) {
         if (res.error || !res.data || !res.data.session) return null;
+        try { if (/[?&#](code|access_token)=/.test(location.search + location.hash)) history.replaceState(null, '', location.pathname); } catch (e) {}
         var u = res.data.session.user;
         ensureRealtime();
         return sb.rpc('ensure_user_seeded').then(function () {
