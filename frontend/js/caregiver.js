@@ -9,6 +9,7 @@
     ['plan', 'Daily plan', 'cal'],
     ['contacts', 'Emergency contacts', 'phone'],
     ['tiles', 'Picture tiles', 'plus'],
+    ['access', 'User access', 'users'],
     ['preferences', 'Preferences', 'sliders']
   ];
   var st = { pid: null, profiles: [], view: 'overview', editing: null };
@@ -75,7 +76,7 @@
     api.session().then(function (s) {
       if (!s) { location.replace('index.html'); return; }
       return api.accountInfo().then(function (a) {
-        if (!a.onboarded) { location.replace('index.html'); return; }
+        if (a.role === 'user' || !a.onboarded) { location.replace('index.html'); return; }
         if (a.demo) $('#gateMsg').textContent = 'Enter your 4 digit PIN. The demo PIN is 1234.';
         else $('#gateMsg').textContent = 'Enter your 4 digit PIN.';
         if (unlocked()) enter(); else buildGate();
@@ -121,7 +122,7 @@
     S.$$('#nav button').forEach(function (b) { b.addEventListener('click', function () { st.editing = null; location.hash = b.dataset.v; }); });
     document.title = VIEWS.find(function (v) { return v[0] === st.view; })[1] + ' · Sparsh Caregiver';
     var name = st.profiles.find(function (p) { return p.id === st.pid; }).name;
-    ({ overview: overview, plan: plan, contacts: contacts, tiles: tiles, preferences: preferences })[st.view](name);
+    ({ overview: overview, plan: plan, contacts: contacts, tiles: tiles, access: access, preferences: preferences })[st.view](name);
   }
 
   function head(title, lede) {
@@ -353,6 +354,45 @@
       });
     });
     function showT(m) { var el = $('#tErr'); el.textContent = m; el.hidden = false; }
+  }
+
+  /* ---------------- user access: the person's own account ---------------- */
+  function access(name) {
+    api.listMembers(st.pid).then(function (members) {
+      $('#view').innerHTML = '<div class="view">' + head('User access', name + ' can have their own Sparsh account. Make a code and give it to them. On their own device they choose “I use Sparsh to talk”, sign up with email or Google, and type the code once.') +
+        '<div class="two"><section class="panel"><h2>Board code</h2>' +
+        '<p class="hint">A code works once and expires in 7 days. A new code replaces the old one.</p>' +
+        '<div class="codeout" id="codeOut" aria-live="polite"></div>' +
+        '<p class="error" id="codeErr" role="alert" hidden></p>' +
+        '<div class="actions"><button class="btn btn--primary" id="codeNew" type="button">Create a code</button>' +
+        '<button class="btn" id="codeCopy" type="button" hidden>Copy sign-up link</button><button class="btn" id="codeShare" type="button" hidden>Share</button></div></section>' +
+        '<section class="panel"><h2>Signed in on a device</h2>' + (members.length
+          ? '<ul class="members">' + members.map(function (m, i) {
+              return '<li><div><strong>' + esc(m.name || m.email) + '</strong><span>' + esc(m.email) + ' · joined ' + esc(S.fmtDateTime(m.joined_at)) + '</span></div><button class="btn btn--sm" type="button" data-rm="' + i + '">Remove</button></li>';
+            }).join('') + '</ul>'
+          : '<p class="hint">Nobody has joined yet. Until they do, ' + esc(name) + ' can still use the board on this device while you are signed in.</p>') +
+        '</section></div></div>';
+      var link = '';
+      $('#codeNew').addEventListener('click', function () {
+        var err = $('#codeErr'); err.hidden = true;
+        api.createBoardCode(st.pid).then(function (r) {
+          var shown = r.code.slice(0, 4) + '-' + r.code.slice(4);
+          link = location.href.replace(/caregiver\.html.*$/, '') + 'index.html?join=' + r.code;
+          $('#codeOut').innerHTML = '<span class="codeout__code">' + esc(shown) + '</span><span class="hint">Valid until ' + esc(S.fmtDateTime(r.expires_at)) + '. Works once.</span>';
+          $('#codeCopy').hidden = false; $('#codeShare').hidden = !navigator.share;
+        }).catch(function (e) { err.textContent = e.message; err.hidden = false; });
+      });
+      $('#codeCopy').addEventListener('click', function () {
+        if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { say('Link copied.'); }, function () { say(link); });
+      });
+      $('#codeShare').addEventListener('click', function () { navigator.share({ title: 'Sparsh', text: 'Open your Sparsh board: choose “I use Sparsh to talk”, sign up, and the code is filled in.', url: link }).catch(function () {}); });
+      S.$$('[data-rm]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Remove?'; b.classList.add('btn--danger'); return; }
+          api.removeMember(members[+b.dataset.rm].user_id, st.pid).then(function () { access(name); });
+        });
+      });
+    }).catch(function (e) { $('#view').innerHTML = '<div class="view"><p class="error">' + esc(e.message) + '</p></div>'; });
   }
 
   /* ---------------- preferences ---------------- */

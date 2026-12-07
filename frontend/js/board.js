@@ -5,7 +5,7 @@
 
   var st = {
     pid: null, profiles: [], settings: null, custom: [], pairs: {}, plan: [],
-    tab: 'core', sentence: [], contacts: [], em: null
+    tab: 'core', sentence: [], contacts: [], em: null, role: 'caregiver'
   };
 
   /* ---------------- start ---------------- */
@@ -28,14 +28,59 @@
     setInterval(function () { refreshPlan().then(function () { renderNow(); if (st.tab === 'today') renderPanel(); }); }, 60000);
   }
 
-  /* welcome (first visit) -> sign in -> caregiver onboarding (first time) -> board (-> user tour first time) */
+  /* first screen (caregiver or user) -> sign in / sign up -> caregiver: setup (first time) -> board
+                                                          -> user: enter the caregiver's board code (first time) -> board -> tour */
+  function captureJoinLink() {
+    var m = /[?&]join=([A-Za-z0-9-]+)/.exec(location.search);
+    if (!m) return;
+    try {
+      localStorage.setItem('sparsh.join', m[1]); localStorage.setItem('sparsh.role', 'user'); localStorage.setItem('sparsh.welcome', '1');
+      history.replaceState(null, '', location.pathname);
+    } catch (e) {}
+  }
+
   function begin() {
+    captureJoinLink();
     return api.session().then(function (sess) {
       if (!sess) return S.welcome.seen() ? showLogin() : S.welcome.run().then(showLogin);
       return api.accountInfo().then(function (a) {
+        if (a.role) return a;
+        var chosen = S.welcome.role();   // first sign in: the role picked on the first screen becomes the account's role
+        return api.setRole(chosen).then(function () { a.role = chosen; return a; });
+      }).then(function (a) {
+        try { localStorage.setItem('sparsh.role', a.role); } catch (e) {}
+        st.role = a.role;
         $('#login').hidden = true;
+        if (a.role === 'user') return userFlow();
         if (!a.onboarded) return S.onboarding.run().then(start);
         return start();
+      });
+    });
+  }
+
+  function userFlow() {
+    return api.profiles().then(function (list) { return list.length ? start() : joinScreen().then(start); });
+  }
+
+  function joinScreen() {
+    return new Promise(function (resolve) {
+      var el = $('#onboard'); el.hidden = false;
+      var pre = ''; try { pre = localStorage.getItem('sparsh.join') || ''; } catch (e) {}
+      el.innerHTML = '<form class="wiz" id="joinForm" novalidate><h1>Open your board</h1>' +
+        '<p class="hint">Ask your caregiver for your board code. They find it in the caregiver area under “User access”. Type it here.</p>' +
+        '<div class="field"><label for="joinCode">Board code</label><input id="joinCode" class="code-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="K7M2-9QXA" value="' + esc(pre) + '"></div>' +
+        '<p class="error" id="joinErr" role="alert" hidden></p>' +
+        '<button class="btn btn--primary btn--block" type="submit" id="joinGo">Open my board</button>' +
+        '<button type="button" class="link" id="joinOut">Sign out</button></form>';
+      $('#joinCode').focus();
+      $('#joinOut').addEventListener('click', function () { api.logout().then(function () { location.reload(); }); });
+      $('#joinForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var go = $('#joinGo'), err = $('#joinErr'); err.hidden = true; go.disabled = true;
+        api.joinBoard($('#joinCode').value).then(function () {
+          try { localStorage.removeItem('sparsh.join'); } catch (x) {}
+          el.hidden = true; el.innerHTML = ''; resolve();
+        }).catch(function (er) { err.textContent = er.message || 'That code did not work.'; err.hidden = false; go.disabled = false; });
       });
     });
   }
@@ -47,17 +92,23 @@
     try { history.replaceState(null, '', location.pathname); } catch (e) {}
     try { return decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch (e) { return 'Sign in failed. Try again.'; }
   }
+  /* showLogin('user'|'caregiver') comes straight from the first screen (new visitor, so Create account is shown);
+     showLogin() is a returning visitor (Sign in is shown). */
   function showLogin(role) {
-    role = typeof role === 'string' ? role : (function () { try { return localStorage.getItem('sparsh.role') || 'caregiver'; } catch (e) { return 'caregiver'; } })();
+    var fresh = typeof role === 'string';
+    role = fresh ? role : S.welcome.role();
+    var user = role === 'user';
     $('#login').hidden = false;
     S.lang = 'en';
-    var user = role === 'user';
-    $('#loginTitle').textContent = user ? 'Open your board' : 'Caregiver account';
+    $('#loginTitle').textContent = user ? 'Your Sparsh account' : 'Caregiver account';
     $('#loginSub').textContent = user
-      ? 'Sparsh is set up by a caregiver. Ask them to sign in once on this device. After that, this device opens straight to your board.'
-      : 'Create an account to set up Sparsh for someone you look after, or sign in to carry on.';
-    $('#roleNote').textContent = 'The person who uses the board never needs a password. The caregiver area is protected by a 4 digit PIN.';
-    setMode(user ? 'in' : 'up');
+      ? 'Sign in or sign up with your own email or Google account. Your caregiver gives you a code to open your board.'
+      : 'Sign in, or create an account to set up Sparsh for someone you look after.';
+    $('#roleNote').textContent = user
+      ? 'No code yet? Ask your caregiver to open the caregiver area and choose User access.'
+      : 'The caregiver area is protected by a 4 digit PIN. The person who uses Sparsh signs up separately with their own account.';
+    $('#loginDemo').hidden = user;
+    setMode(fresh ? 'up' : 'in');
     var bad = urlProblem(); if (bad) { var el = $('#loginErr'); el.textContent = bad; el.classList.remove('is-info'); el.hidden = false; }
   }
   function setMode(m) {
@@ -92,9 +143,18 @@
       S.applyDisplay(st.settings);
       S.speech.waitMs = st.settings.waitMs;
       $('#login').hidden = true;
+      $('#cgLink').hidden = st.role === 'user';
+      $('#outBtn').hidden = st.role !== 'user';
       renderAll();
-      if (!st.settings.tourDone) runTour();
+      if (tourNeeded()) runTour();
     });
+  }
+
+  /* A caregiver's tour flag lives with the person's settings. A user's own tour is remembered per account on this device. */
+  function tourKey() { return 'sparsh.tour.' + st.pid; }
+  function tourNeeded() {
+    if (st.role === 'user') { try { return !localStorage.getItem(tourKey()); } catch (e) { return false; } }
+    return !st.settings.tourDone;
   }
 
   function refreshData() {
@@ -134,7 +194,8 @@
       api.resetPassword($('#loginEmail').value).then(function () { say('If that email has an account, a reset link is on its way. Open it on this device.', true); })
         .catch(loginFail).then(function () { busy(false); });
     });
-    $('#loginDemo').addEventListener('click', function () { run(api.loginDemo()); });
+    $('#loginDemo').addEventListener('click', function () { try { localStorage.setItem('sparsh.role', 'caregiver'); } catch (e) {} run(api.loginDemo()); });
+    $('#outBtn').addEventListener('click', function () { api.logout().then(function () { location.reload(); }); });
     $('#loginBack').addEventListener('click', function () { $('#login').hidden = true; S.welcome.run(true).then(showLogin); });
     api.onRecovery(function () { $('#login').hidden = true; newPassword(); });
 
@@ -357,6 +418,7 @@
     el.hidden = false;
     function finish() {
       S.speech.cancel(); el.hidden = true; el.innerHTML = '';
+      if (st.role === 'user') { try { localStorage.setItem(tourKey(), '1'); } catch (e) {} return; }
       api.setSettings({ tourDone: true }, st.pid).then(function (x) { st.settings = x; });
     }
     function draw() {

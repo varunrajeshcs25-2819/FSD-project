@@ -253,11 +253,11 @@
       return getUserId().then(function (uid) {
         return Promise.all([
           sb.auth.getUser(),
-          sb.from('account_flags').select('onboarded, is_demo').eq('owner_id', uid).maybeSingle().then(check)
+          sb.from('account_flags').select('onboarded, is_demo, role').eq('owner_id', uid).maybeSingle().then(check)
         ]);
       }).then(function (r) {
-        var u = r[0].data.user, f = r[1] || { onboarded: false, is_demo: false };
-        return { email: u.email, name: displayName(u), demo: !!f.is_demo, onboarded: !!f.onboarded };
+        var u = r[0].data.user, f = r[1] || { onboarded: false, is_demo: false, role: null };
+        return { email: u.email, name: displayName(u), demo: !!f.is_demo, onboarded: !!f.onboarded, role: f.role || null };
       });
     },
 
@@ -273,6 +273,32 @@
         try { localStorage.setItem(ACTIVE_KEY, profileId); } catch (e) {}
         broadcastChange();
         return { id: profileId };
+      });
+    },
+
+    /* Roles: 'caregiver' (sets Sparsh up) or 'user' (the person who talks). Chosen once per account. */
+    setRole: function (role) {
+      return sb.rpc('set_account_role', { p_role: role }).then(check);
+    },
+
+    /* Caregiver: a one-time code the user types to open this person's board. */
+    createBoardCode: function (pid) {
+      return resolvePid(pid).then(function (id) { return sb.rpc('create_board_code', { p_profile_id: id }).then(check); });
+    },
+    listMembers: function (pid) {
+      return resolvePid(pid).then(function (id) { return sb.rpc('list_members', { p_profile_id: id }).then(check); });
+    },
+    removeMember: function (userId, pid) {
+      return resolvePid(pid).then(function (id) { return sb.rpc('remove_member', { p_profile_id: id, p_user_id: userId }).then(check); });
+    },
+
+    /* User: open a board with a code. Resolves with the profile id, rejects with a readable message. */
+    joinBoard: function (code) {
+      return sb.rpc('join_board', { p_code: String(code || '') }).then(check).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.message) || 'That code did not work.');
+        try { localStorage.setItem(ACTIVE_KEY, r.profile_id); } catch (e) {}
+        broadcastChange();
+        return { id: r.profile_id };
       });
     },
 
