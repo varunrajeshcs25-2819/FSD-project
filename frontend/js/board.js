@@ -28,10 +28,10 @@
     setInterval(function () { refreshPlan().then(function () { renderNow(); if (st.tab === 'today') renderPanel(); }); }, 60000);
   }
 
-  /* sign in -> caregiver onboarding (first time) -> board (-> user tour first time) */
+  /* welcome (first visit) -> sign in -> caregiver onboarding (first time) -> board (-> user tour first time) */
   function begin() {
     return api.session().then(function (sess) {
-      if (!sess) return showLogin();
+      if (!sess) return S.welcome.seen() ? showLogin() : S.welcome.run().then(showLogin);
       return api.accountInfo().then(function (a) {
         $('#login').hidden = true;
         if (!a.onboarded) return S.onboarding.run().then(start);
@@ -41,20 +41,46 @@
   }
 
   var mode = 'in';
-  function showLogin() {
+  function urlProblem() {
+    var m = /[?&#](?:error_description)=([^&]+)/.exec(location.search + location.hash);
+    if (!m) return '';
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    try { return decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch (e) { return 'Sign in failed. Try again.'; }
+  }
+  function showLogin(role) {
+    role = typeof role === 'string' ? role : (function () { try { return localStorage.getItem('sparsh.role') || 'caregiver'; } catch (e) { return 'caregiver'; } })();
     $('#login').hidden = false;
     S.lang = 'en';
-    $('#loginSub').textContent = S.t('loginSub');
-    setMode('in');
+    var user = role === 'user';
+    $('#loginTitle').textContent = user ? 'Open your board' : 'Caregiver account';
+    $('#loginSub').textContent = user
+      ? 'Sparsh is set up by a caregiver. Ask them to sign in once on this device. After that, this device opens straight to your board.'
+      : 'Create an account to set up Sparsh for someone you look after, or sign in to carry on.';
+    $('#roleNote').textContent = 'The person who uses the board never needs a password. The caregiver area is protected by a 4 digit PIN.';
+    setMode(user ? 'in' : 'up');
+    var bad = urlProblem(); if (bad) { var el = $('#loginErr'); el.textContent = bad; el.classList.remove('is-info'); el.hidden = false; }
   }
   function setMode(m) {
     mode = m;
     $('#modeIn').setAttribute('aria-pressed', String(m === 'in'));
     $('#modeUp').setAttribute('aria-pressed', String(m === 'up'));
     $('#nameWrap').hidden = m !== 'up';
+    $('#loginForgot').hidden = m !== 'in';
     $('#loginGo').textContent = m === 'in' ? 'Sign in' : 'Create account';
     $('#loginPass').setAttribute('autocomplete', m === 'in' ? 'current-password' : 'new-password');
     $('#loginErr').hidden = true;
+  }
+
+  function newPassword() {
+    var el = $('#onboard'); el.hidden = false;
+    el.innerHTML = '<form class="wiz" id="npForm" novalidate><h1>Choose a new password</h1>' +
+      '<div class="field"><label for="npPass">New password (6 or more characters)</label><input id="npPass" type="password" autocomplete="new-password"></div>' +
+      '<p class="error" id="npErr" role="alert" hidden></p><button class="btn btn--primary" type="submit">Save password</button></form>';
+    $('#npForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      api.updatePassword($('#npPass').value).then(function () { el.hidden = true; el.innerHTML = ''; return begin(); })
+        .catch(function (err) { var m = $('#npErr'); m.textContent = err.message; m.hidden = false; });
+    });
   }
 
   function start() {
@@ -83,10 +109,9 @@
 
   /* ---------------- static wiring ---------------- */
   function wireStatic() {
-    $('#modeIn').addEventListener('click', function () { setMode('in'); });
-    $('#modeUp').addEventListener('click', function () { setMode('up'); });
-    function busy(on) { ['#loginGo', '#loginDemo', '#modeIn', '#modeUp'].forEach(function (q) { $(q).disabled = !!on; }); }
-    function loginFail(err) { var el = $('#loginErr'); el.textContent = (err && err.message) || 'Something went wrong. Try again.'; el.hidden = false; }
+    function busy(on) { ['#loginGo', '#loginDemo', '#loginGoogle', '#modeIn', '#modeUp', '#loginForgot'].forEach(function (q) { $(q).disabled = !!on; }); }
+    function say(msg, info) { var el = $('#loginErr'); el.textContent = msg; el.classList.toggle('is-info', !!info); el.hidden = false; }
+    function loginFail(err) { say((err && err.message) || 'Something went wrong. Try again.', err && err.info); }
     function run(promise) {
       $('#loginErr').hidden = true; busy(true);
       return promise.then(begin).catch(loginFail).then(function () { busy(false); });
@@ -98,7 +123,20 @@
       var email = $('#loginEmail').value.trim(), pass = $('#loginPass').value;
       run(mode === 'in' ? api.login(email, pass) : api.signup($('#loginName').value, email, pass));
     });
+    $('#loginGoogle').addEventListener('click', function () {
+      $('#loginErr').hidden = true; busy(true);
+      api.loginGoogle().then(function () { setTimeout(function () { busy(false); }, 5000); })   // the browser is leaving for Google; re-enable if it comes back
+        .catch(function (err) { loginFail(err); busy(false); });
+    });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) busy(false); });
+    $('#loginForgot').addEventListener('click', function () {
+      busy(true);
+      api.resetPassword($('#loginEmail').value).then(function () { say('If that email has an account, a reset link is on its way. Open it on this device.', true); })
+        .catch(loginFail).then(function () { busy(false); });
+    });
     $('#loginDemo').addEventListener('click', function () { run(api.loginDemo()); });
+    $('#loginBack').addEventListener('click', function () { $('#login').hidden = true; S.welcome.run(true).then(showLogin); });
+    api.onRecovery(function () { $('#login').hidden = true; newPassword(); });
 
     $('#profile').addEventListener('change', function (e) {
       api.setActiveProfile(e.target.value).then(function () { st.pid = e.target.value; st.sentence = []; return refreshData(); })
@@ -205,7 +243,7 @@
       box.innerHTML = html;
       S.$$('button[data-id]', box).forEach(function (b) { b.addEventListener('click', function () { addTile(tileById(b.dataset.id)); }); });
       var pb = $('[data-polite]', box);
-      if (pb) pb.addEventListener('click', function () { S.speech.now(polite, 'en'); });
+      if (pb) pb.addEventListener('click', function () { S.speech.say(polite, 'en'); });
     });
   }
 
@@ -307,7 +345,7 @@
   }
   function sentenceText() { return st.sentence.map(function (t) { return S.label(t); }).join(' '); }
   function singleAudio() { return st.sentence.length === 1 && st.sentence[0].audio ? { audio: st.sentence[0].audio } : {}; }
-  function speakSentence() { if (st.sentence.length) S.speech.now(sentenceText(), S.lang, singleAudio()); }
+  function speakSentence() { if (st.sentence.length) S.speech.say(sentenceText(), S.lang, singleAudio()); }   // replay also waits, see Preferences
   function speakItem(x) {
     if (!x) return;
     S.speech.say(S.fmtTime(x.time, x.lang) + '. ' + x.title, x.lang || S.lang);
@@ -342,7 +380,7 @@
   /* ---------------- emergency ---------------- */
   function openEmergency() {
     var name = (st.profiles.find(function (p) { return p.id === st.pid; }) || {}).name || '';
-    st.em = { name: name, pos: null, error: null, logged: null, watch: null };
+    st.em = { name: name, pos: null, error: null, logged: null, watch: null, slow: false, slowTimer: null };
     S.speech.cancel();
     S.speech.now(S.SOS_TEXT[S.langIndex()], S.lang, { rate: 1 });   // no delay in an emergency
     st.em.logged = api.logEmergency({ lat: null, lng: null, accuracy: null, note: 'SOS pressed' }, st.pid)
@@ -355,23 +393,42 @@
   }
 
   function locate() {
-    st.em.error = null; st.em.pos = null; renderEmergency();
-    if (!navigator.geolocation) { st.em.error = 'unsupported'; return renderEmergency(); }
-    if (st.em.watch != null) navigator.geolocation.clearWatch(st.em.watch);
-    st.em.watch = navigator.geolocation.watchPosition(function (pos) {
-      var best = st.em.pos;
-      if (!best || pos.coords.accuracy <= best.accuracy + 5) {
-        st.em.pos = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy) };
-        renderEmergency();
-        var em = st.em, pos = em.pos, pid = st.pid;
-        // Wait for the event to exist first: the position can arrive before the save finishes.
-        em.logged.then(function (id) {
-          if (id) api.updateEmergency(id, { lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, note: 'SOS pressed, location captured' }, pid).catch(function () {});
-        });
-      }
-    }, function (err) {
-      if (!st.em.pos) { st.em.error = err && err.code === 1 ? 'denied' : 'failed'; renderEmergency(); }
-    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    var em = st.em; if (!em) return;
+    em.error = null; em.pos = null; em.slow = false;
+    clearWatch(em); renderEmergency();
+    var why = S.geo.reason(); if (why) { em.error = why; return renderEmergency(); }
+    var pid = st.pid;
+    em.slowTimer = setTimeout(function () { if (st.em === em && !em.pos && !em.error) { em.slow = true; renderEmergency(); } }, 8000);
+
+    function got(pos) {
+      if (st.em !== em) return;
+      var best = em.pos;
+      if (best && pos.coords.accuracy > best.accuracy + 5) return;
+      em.pos = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy) };
+      em.slow = false; renderEmergency();
+      var here = em.pos;
+      // Wait for the event to exist first: the position can arrive before the save finishes.
+      em.logged.then(function (id) {
+        if (id) api.updateEmergency(id, { lat: here.lat, lng: here.lng, accuracy: here.accuracy, note: 'SOS pressed, location captured' }, pid).catch(function () {});
+      });
+    }
+    function fail(code) {
+      if (st.em !== em || em.pos) return;
+      em.error = code === 1 ? 'denied' : code === 3 ? 'timeout' : 'unavailable';
+      renderEmergency();
+    }
+    // First try GPS. If that errors (not a permission refusal), fall back to network location.
+    em.watch = navigator.geolocation.watchPosition(got, function (err) {
+      if (st.em !== em || em.pos) return;
+      if (err.code === 1) return fail(1);
+      clearWatch(em, true);
+      em.watch = navigator.geolocation.watchPosition(got, function (e2) { fail(e2.code); }, { enableHighAccuracy: false, timeout: 20000, maximumAge: 30000 });
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+  }
+  function clearWatch(em, keepTimer) {
+    if (em.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(em.watch);
+    em.watch = null;
+    if (!keepTimer && em.slowTimer) { clearTimeout(em.slowTimer); em.slowTimer = null; }
   }
 
   function mapUrl(p) { return 'https://www.google.com/maps?q=' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6); }
@@ -389,17 +446,20 @@
         '<div class="emergency__row"><a class="btn btn--light btn--sm" href="' + mapUrl(em.pos) + '" target="_blank" rel="noopener">' + S.icon('pin') + esc(S.t('openMap')) + '</a>' +
         '<button type="button" class="btn btn--outline-light btn--sm" id="emShare">' + S.icon('share') + 'Share</button></div>';
     } else if (em.error) {
-      loc = '<strong>' + esc(S.t('locFound')) + '</strong><span>' + esc(S.t('locFail')) + '</span>' +
+      var key = em.error === 'insecure' ? 'locInsecure' : em.error === 'denied' ? 'locDenied' : 'locFail';
+      loc = '<strong>' + esc(S.t('locFound')) + '</strong><span>' + esc(S.t(key)) + '</span>' +
         '<div class="emergency__row"><button type="button" class="btn btn--outline-light btn--sm" id="emRetry">' + esc(S.t('retry')) + '</button></div>';
     } else {
-      loc = '<strong>' + esc(S.t('locFound')) + '</strong><span>' + esc(S.t('locFinding')) + '</span>';
+      loc = '<strong>' + esc(S.t('locFound')) + '</strong><span>' + esc(S.t(em.slow ? 'locSlow' : 'locFinding')) + '</span>';
     }
 
-    var msg = encodeURIComponent(helpMessage());
-    var contacts = st.contacts.length ? '<ul class="contacts">' + st.contacts.map(function (c) {
-      return '<li class="contact"><div><div class="contact__name">' + esc(c.name) + '</div><div class="contact__num">' + esc(c.relation ? c.relation + ' · ' : '') + esc(c.phone) + '</div></div>' +
-        '<div class="contact__actions"><a class="btn btn--danger" href="tel:' + esc(c.phone) + '">' + S.icon('phone') + esc(S.t('callBtn')) + '</a>' +
-        '<a class="btn" href="sms:' + esc(c.phone) + '?body=' + msg + '">' + S.icon('msg') + esc(S.t('textBtn')) + '</a></div></li>';
+    var body = helpMessage();
+    var contacts = st.contacts.length ? '<ul class="contacts">' + st.contacts.map(function (c, i) {
+      var pn = S.phone.parse(c.phone), shown = pn ? pn.display : c.phone;
+      return '<li class="contact"><div><div class="contact__name">' + esc(c.name) + '</div><div class="contact__num">' + esc(c.relation ? c.relation + ' · ' : '') + esc(shown) + '</div></div>' +
+        '<div class="contact__actions"><a class="btn btn--danger" href="' + esc(S.phone.tel(c.phone)) + '">' + S.icon('phone') + esc(S.t('callBtn')) + '</a>' +
+        '<a class="btn" href="' + esc(S.phone.sms(c.phone, body)) + '">' + S.icon('msg') + esc(S.t('textBtn')) + '</a>' +
+        '<button type="button" class="btn btn--icon" data-copy="' + i + '" aria-label="' + esc(S.t('copyNum')) + '" title="' + esc(S.t('copyNum')) + '">' + S.icon('copy') + '</button></div></li>';
     }).join('') + '</ul>' : '<p>' + esc(S.t('noContacts')) + '</p>';
 
     el.innerHTML = '<div class="emergency__panel">' +
@@ -413,6 +473,13 @@
     var again = $('#emAgain'); if (again) again.onclick = function () { S.speech.now(S.SOS_TEXT[S.langIndex()], S.lang, { rate: 1 }); };
     var close = $('#emClose'); if (close) close.onclick = closeEmergency;
     var retry = $('#emRetry'); if (retry) retry.onclick = locate;
+    S.$$('[data-copy]', el).forEach(function (b) {
+      b.onclick = function () {
+        var c = st.contacts[+b.dataset.copy], pn = c && S.phone.parse(c.phone), txt = pn ? pn.e164 : (c ? c.phone : '');
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { S.toast(S.t('copied') + ': ' + txt); }, function () { S.toast(txt); });
+        else S.toast(txt);
+      };
+    });
     var share = $('#emShare');
     if (share) share.onclick = function () {
       var text = helpMessage();
@@ -422,7 +489,7 @@
   }
 
   function closeEmergency() {
-    if (st.em && st.em.watch != null && navigator.geolocation) navigator.geolocation.clearWatch(st.em.watch);
+    if (st.em) clearWatch(st.em);
     st.em = null;
     $('#emergency').hidden = true; $('#emergency').innerHTML = '';
     document.body.style.overflow = '';

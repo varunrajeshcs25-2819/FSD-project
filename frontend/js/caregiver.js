@@ -237,20 +237,28 @@
         '<form class="panel contact-form" id="cForm" novalidate>' + rows.map(function (c, i) {
           return '<fieldset><legend>Contact ' + (i + 1) + (i === 0 ? ' (shown first)' : '') + '</legend>' +
             '<div class="field"><label for="cn' + i + '">Name</label><input id="cn' + i + '" type="text" maxlength="40" autocomplete="off" value="' + esc(c.name) + '"></div>' +
-            '<div class="field"><label for="cp' + i + '">Phone number</label><input id="cp' + i + '" type="tel" inputmode="tel" autocomplete="off" placeholder="+91 98450 00000" value="' + esc(c.phone) + '"></div>' +
+            '<div class="field"><label for="cp' + i + '">Phone number</label><input id="cp' + i + '" type="tel" inputmode="tel" autocomplete="off" placeholder="+91 98450 00000" value="' + esc((S.phone.parse(c.phone) || { display: c.phone }).display) + '"></div>' +
             '<div class="field"><label for="cr' + i + '">Relation (optional)</label><input id="cr' + i + '" type="text" maxlength="30" value="' + esc(c.relation) + '"></div></fieldset>';
         }).join('') +
-        '<p class="hint">The board always shows a Call 112 button as well. Sparsh opens the phone or messaging app with the text ready; the person or a helper still taps Send.</p>' +
+        '<p class="hint">Indian numbers work with or without +91. The board always shows a Call 112 button as well. On a phone, Call and Text open the dialler or messages app with everything ready; someone still taps Call or Send.</p>' +
+        '<div class="locbox"><strong>Check location on this device</strong><p class="hint">SOS shares the live location. Test it here, on the device the person will use.</p><button class="btn" type="button" id="geoTest">Test location</button><p class="hint" id="geoMsg" role="status"></p></div>' +
         '<p class="error" id="cErr" role="alert" hidden></p>' +
         '<div class="actions"><button class="btn btn--primary" type="submit">Save contacts</button></div></form></div>';
+      $('#geoTest').addEventListener('click', function () {
+        var m = $('#geoMsg'); m.textContent = 'Waiting for the browser\u2026';
+        S.geo.prime().then(function (r) { m.textContent = r.ok ? 'Location works (accurate to about ' + r.accuracy + ' m).' : S.geo.explain(r.reason); });
+      });
+      S.$$('input[type=tel]', $('#cForm')).forEach(function (el) { el.addEventListener('blur', function () { var p = S.phone.parse(el.value); if (p) el.value = p.display; }); });
       $('#cForm').addEventListener('submit', function (ev) {
         ev.preventDefault();
         var out = [], bad = null;
         [0, 1, 2].forEach(function (i) {
           var n = $('#cn' + i).value.trim(), p = $('#cp' + i).value.trim(), r = $('#cr' + i).value.trim();
           if (!n && !p) return;
-          if (!n || !p) bad = 'Contact ' + (i + 1) + ' needs both a name and a phone number.';
-          out.push({ id: (list[i] || {}).id, name: n, phone: p, relation: r });
+          if (!n || !p) { bad = 'Contact ' + (i + 1) + ' needs both a name and a phone number.'; return; }
+          var pn = S.phone.parse(p);
+          if (!pn) { bad = 'Contact ' + (i + 1) + ': enter a real phone number, for example 98450 00000 or +91 98450 00000.'; return; }
+          out.push({ id: (list[i] || {}).id, name: n, phone: pn.e164, relation: r });
         });
         var el = $('#cErr');
         if (bad) { el.textContent = bad; el.hidden = false; return; }
@@ -354,7 +362,7 @@
       $('#view').innerHTML = '<div class="view">' + head('Preferences', 'Settings for ' + name + '’s board.') +
         '<div class="two"><section class="panel"><h2>Speech and display</h2>' +
         '<div class="field"><label for="sWait">Pause before speaking</label><div class="range"><input id="sWait" type="range" min="0" max="3000" step="250" value="' + s.waitMs + '"><output id="sWaitOut" for="sWait">' + (s.waitMs / 1000).toFixed(2).replace(/0$/, '') + ' s</output></div>' +
-        '<span class="hint">After a tap, Sparsh waits this long so more pictures can be added. The Speak button and SOS never wait.</span></div>' +
+        '<span class="hint">After a tap, Sparsh waits this long so more pictures can be added. The Speak button and replay wait too. SOS never waits. Set 0 to speak at once.</span></div>' +
         '<div class="field"><label for="sLang">Language</label><select id="sLang">' + S.LANGS.map(function (l) { return '<option value="' + l.code + '"' + (l.code === s.lang ? ' selected' : '') + '>' + l.label + '</option>'; }).join('') + '</select></div>' +
         '<fieldset class="field"><legend>Picture size</legend><div class="seg">' + ['small', 'medium', 'large'].map(function (z) {
           return '<label><input type="radio" name="sSize" value="' + z + '"' + (z === s.size ? ' checked' : '') + '>' + z.charAt(0).toUpperCase() + z.slice(1) + '</label>';

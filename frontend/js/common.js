@@ -11,6 +11,64 @@
     });
   };
 
+
+  /* ---------------- phone numbers ---------------- */
+  /* Accepts "98450 00000", "09845000000", "+91 98450-00000", "0091...", "+44 20 7946 0958".
+     Returns { e164: '+919845000000', display: '+91 98450 00000' } or null. */
+  S.phone = {
+    parse: function (raw) {
+      var t = String(raw == null ? '' : raw).replace(/[\s().-]/g, '');
+      if (t.indexOf('00') === 0) t = '+' + t.slice(2);
+      var e;
+      if (t.charAt(0) === '+') {
+        if (!/^\+[1-9][0-9]{7,14}$/.test(t)) return null;
+        e = t;
+      } else {
+        if (!/^[0-9]+$/.test(t)) return null;
+        if (/^[6-9][0-9]{9}$/.test(t)) e = '+91' + t;
+        else if (/^0[6-9][0-9]{9}$/.test(t)) e = '+91' + t.slice(1);
+        else if (/^91[6-9][0-9]{9}$/.test(t)) e = '+' + t;
+        else return null;
+      }
+      var disp = e;
+      if (/^\+91[6-9][0-9]{9}$/.test(e)) disp = '+91 ' + e.slice(3, 8) + ' ' + e.slice(8);
+      return { e164: e, display: disp };
+    },
+    tel: function (raw) { var p = S.phone.parse(raw); return 'tel:' + (p ? p.e164 : String(raw).replace(/[^0-9+]/g, '')); },
+    sms: function (raw, body) { var p = S.phone.parse(raw); return 'sms:' + (p ? p.e164 : String(raw).replace(/[^0-9+]/g, '')) + '?&body=' + encodeURIComponent(body || ''); }
+  };
+
+  /* ---------------- location ---------------- */
+  /* One place that explains why location failed. Callbacks: ok(pos), fail(reason)
+     reason is one of: insecure, unsupported, denied, unavailable, timeout */
+  S.geo = {
+    reason: function () {
+      if (!window.isSecureContext) return 'insecure';
+      if (!navigator.geolocation) return 'unsupported';
+      return '';
+    },
+    /* Asks the browser for permission now (used in setup) and reports the outcome. */
+    prime: function () {
+      return new Promise(function (resolve) {
+        var r = S.geo.reason(); if (r) return resolve({ ok: false, reason: r });
+        navigator.geolocation.getCurrentPosition(function (pos) {
+          resolve({ ok: true, accuracy: Math.round(pos.coords.accuracy) });
+        }, function (err) {
+          resolve({ ok: false, reason: err && err.code === 1 ? 'denied' : err && err.code === 3 ? 'timeout' : 'unavailable' });
+        }, { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 });
+      });
+    },
+    explain: function (reason) {
+      return ({
+        insecure: 'Location only works on a secure (https) page. Open the deployed link, not a plain http address.',
+        unsupported: 'This browser cannot share location.',
+        denied: 'Location is blocked for this site. Allow it in the browser’s site settings, then try again.',
+        timeout: 'Your phone took too long to find its position. Go near a window or outdoors and try again.',
+        unavailable: 'Your position is not available right now. Check that location services are on.'
+      })[reason] || 'Location is not available.';
+    }
+  };
+
   var P = {
     speak: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
     back: '<path d="M21 5H9l-6 7 6 7h12z"/><path d="m13 9 4 6m0-6-4 6"/>',

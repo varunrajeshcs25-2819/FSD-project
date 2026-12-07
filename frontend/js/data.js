@@ -146,7 +146,13 @@
     tour2Body: ['Tap more pictures. Sparsh waits a moment, then says the whole sentence. Press Speak to talk right away.', 'और चित्र दबाएँ। Sparsh थोड़ा रुककर पूरा वाक्य बोलेगा। तुरंत बोलने के लिए बोलें दबाएँ।', 'ಇನ್ನಷ್ಟು ಚಿತ್ರ ಒತ್ತಿ. Sparsh ಸ್ವಲ್ಪ ಕಾದು ಪೂರ್ಣ ವಾಕ್ಯ ಹೇಳುತ್ತದೆ. ತಕ್ಷಣ ಹೇಳಲು ಹೇಳಿ ಒತ್ತಿ.'],
     tour3Title: ['Need help? Press SOS', 'मदद चाहिए? SOS दबाएँ', 'ಸಹಾಯ ಬೇಕೇ? SOS ಒತ್ತಿ'],
     tour3Body: ['It says "I need help" and shows where you are, so your people can call you.', 'यह "मुझे मदद चाहिए" बोलता है और आपकी जगह दिखाता है, ताकि आपके लोग कॉल कर सकें।', 'ಇದು "ನನಗೆ ಸಹಾಯ ಬೇಕು" ಎಂದು ಹೇಳಿ ನೀವು ಎಲ್ಲಿದ್ದೀರಿ ತೋರಿಸುತ್ತದೆ.'],
-    polite: ['Say it politely', 'विनम्रता से बोलें', 'ವಿನಯದಿಂದ ಹೇಳಿ']
+    polite: ['Say it politely', 'विनम्रता से बोलें', 'ವಿನಯದಿಂದ ಹೇಳಿ'],
+    copyNum: ['Copy number', 'नंबर कॉपी करें', 'ಸಂಖ್ಯೆ ನಕಲಿಸಿ'],
+    copied: ['Copied', 'कॉपी हो गया', 'ನಕಲಾಯಿತು'],
+    locInsecure: ['Location needs the secure link (https). Ask your caregiver to open the Sparsh link.', 'लोकेशन के लिए सुरक्षित लिंक (https) चाहिए। देखभालकर्ता से Sparsh का लिंक खुलवाएँ।', 'ಸ್ಥಳಕ್ಕೆ ಸುರಕ್ಷಿತ ಲಿಂಕ್ (https) ಬೇಕು. ಆರೈಕೆದಾರರಿಂದ Sparsh ಲಿಂಕ್ ತೆರೆಸಿ.'],
+    locDenied: ['Location is blocked. Open the browser settings for this site, allow Location, then press Try again.', 'लोकेशन बंद है। ब्राउज़र में इस साइट की सेटिंग खोलकर लोकेशन की अनुमति दें, फिर फिर कोशिश करें दबाएँ।', 'ಸ್ಥಳ ನಿರ್ಬಂಧಿತವಾಗಿದೆ. ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ನಲ್ಲಿ ಈ ಸೈಟ್‌ಗೆ ಸ್ಥಳದ ಅನುಮತಿ ನೀಡಿ, ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ ಒತ್ತಿ.'],
+    locSlow: ['Still looking. Move near a window or outside.', 'अभी भी ढूँढ रहे हैं। खिड़की के पास या बाहर जाएँ।', 'ಇನ್ನೂ ಹುಡುಕುತ್ತಿದೆ. ಕಿಟಕಿ ಬಳಿ ಅಥವಾ ಹೊರಗೆ ಹೋಗಿ.'],
+    callNoApp: ['If nothing opens, call this number from your phone:', 'कुछ न खुले तो इस नंबर पर फ़ोन से कॉल करें:', 'ಏನೂ ತೆರೆಯದಿದ್ದರೆ ಈ ಸಂಖ್ಯೆಗೆ ಫೋನ್‌ನಿಂದ ಕರೆ ಮಾಡಿ:']
   });
 
   S.t = function (key, vars) {

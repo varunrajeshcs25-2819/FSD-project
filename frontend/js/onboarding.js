@@ -1,5 +1,5 @@
-/* Caregiver onboarding: a 4 step wizard shown once after creating an account.
-   Step 1 person and language, step 2 emergency contacts, step 3 daily routine, step 4 PIN. */
+/* Caregiver onboarding: a 5 step wizard shown once after creating an account.
+   1 person and language, 2 emergency contacts, 3 daily routine, 4 PIN, 5 location permission and summary. */
 (function (S) {
   'use strict';
   var $ = S.$, esc = S.esc, api = S.api;
@@ -13,14 +13,14 @@
     ['20:00', 'Dinner', '🍽️', true],
     ['21:30', 'Bedtime', '😴', true]
   ];
-  var TITLES = ['Who will use Sparsh?', 'Who should be called in an emergency?', 'What does a usual day look like?', 'Set your caregiver PIN'];
+  var TITLES = ['Who will use Sparsh?', 'Who should be called in an emergency?', 'What does a usual day look like?', 'Set your caregiver PIN', 'Check emergency help'];
 
   S.onboarding = {
     run: function () {
       return new Promise(function (resolve) {
         var root = $('#onboard');
         var d = {
-          step: 0, name: '', lang: 'en', pin: '', pin2: '',
+          step: 0, name: '', lang: 'en', pin: '', pin2: '', loc: '',
           contacts: [{ name: '', phone: '', relation: '' }, { name: '', phone: '', relation: '' }, { name: '', phone: '', relation: '' }],
           routine: ROUTINE.map(function (r) { return { time: r[0], title: r[1], icon: r[2], on: r[3] }; })
         };
@@ -37,7 +37,7 @@
             });
           } else if (d.step === 2) {
             d.routine.forEach(function (r, i) { r.on = $('#obRo' + i).checked; r.time = $('#obRt' + i).value || r.time; });
-          } else {
+          } else if (d.step === 3) {
             d.pin = $('#obPin').value; d.pin2 = $('#obPin2').value;
           }
         }
@@ -49,7 +49,9 @@
             if (!filled.length) return 'Add at least one emergency contact.';
             for (var i = 0; i < d.contacts.length; i++) {
               var c = d.contacts[i];
-              if ((c.name || c.phone) && (!c.name || !/^\+?[0-9 ()-]{7,16}$/.test(c.phone))) return 'Contact ' + (i + 1) + ' needs a name and a valid phone number.';
+              if (!(c.name || c.phone)) continue;
+              if (!c.name) return 'Contact ' + (i + 1) + ' needs a name.';
+              if (!S.phone.parse(c.phone)) return 'Contact ' + (i + 1) + ': enter a real phone number, for example 98450 00000 or +91 98450 00000.';
             }
           }
           if (d.step === 3) {
@@ -80,6 +82,16 @@
                 '<input type="time" id="obRt' + i + '" aria-label="Time for ' + esc(r.title) + '" value="' + esc(r.time) + '"></div>';
             }).join('') + '</div>';
           }
+          if (d.step === 4) {
+            var cons = d.contacts.filter(function (c) { return c.name && c.phone; });
+            var n = d.routine.filter(function (r) { return r.on; }).length;
+            var state = d.loc === 'ok' ? '<span class="ok">Location is allowed on this device.</span>' : d.loc ? '<span class="bad">' + esc(S.geo.explain(d.loc)) + '</span>' : 'Not checked yet.';
+            return '<ul class="summary"><li><strong>' + esc(d.name) + '</strong> will use the board in ' + esc(S.LANGS[S.langIndex(d.lang)].label) + '.</li>' +
+              '<li>' + cons.length + ' emergency contact' + (cons.length === 1 ? '' : 's') + ': ' + cons.map(function (c) { return esc(c.name) + ' ' + esc(S.phone.parse(c.phone).display); }).join(', ') + '</li>' +
+              '<li>' + n + ' item' + (n === 1 ? '' : 's') + ' in the daily plan.</li><li>Caregiver PIN is set.</li></ul>' +
+              '<div class="locbox"><strong>Location for SOS</strong><p class="hint">When SOS is pressed, Sparsh shares where the person is. Your phone asks for permission once. Allow it now, on the device the person will use.</p>' +
+              '<button type="button" class="btn" id="obLoc">Allow location on this device</button><p class="hint" id="obLocMsg" role="status">' + state + '</p></div>';
+          }
           return '<p class="hint">The PIN keeps the caregiver area closed to the person using the board.</p>' +
             '<div class="field"><label for="obPin">PIN (4 digits)</label><input id="obPin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" value="' + esc(d.pin) + '"></div>' +
             '<div class="field"><label for="obPin2">Repeat the PIN</label><input id="obPin2" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" value="' + esc(d.pin2) + '"></div>';
@@ -87,22 +99,34 @@
 
         function draw(err) {
           root.innerHTML = '<form class="wiz wiz--fixed" id="wiz" novalidate>' +
-            '<ol class="steps" aria-hidden="true">' + [0, 1, 2, 3].map(function (i) { return '<li' + (i <= d.step ? ' class="is-on"' : '') + '></li>'; }).join('') + '</ol>' +
-            '<p class="steps__label">Step ' + (d.step + 1) + ' of 4</p>' +
+            '<ol class="steps" aria-hidden="true">' + [0, 1, 2, 3, 4].map(function (i) { return '<li' + (i <= d.step ? ' class="is-on"' : '') + '></li>'; }).join('') + '</ol>' +
+            '<p class="steps__label">Step ' + (d.step + 1) + ' of 5</p>' +
             '<h1 id="wizTitle" tabindex="-1">' + esc(TITLES[d.step]) + '</h1>' +
             '<div class="wiz__body">' + body() + '</div>' +
             '<p class="error" role="alert"' + (err ? '' : ' hidden') + '>' + esc(err) + '</p>' +
             '<div class="wiz__nav"><button type="button" class="btn" id="wizBack"' + (d.step === 0 ? ' style="visibility:hidden"' : '') + '>Back</button>' +
-            '<button type="submit" class="btn btn--primary">' + (d.step === 3 ? 'Finish setup' : 'Next') + '</button></div></form>';
+            '<button type="submit" class="btn btn--primary">' + (d.step === 4 ? 'Open the board' : 'Next') + '</button></div></form>';
           var first = root.querySelector('input:not([type=checkbox]):not([type=time]):not([type=radio])'); if (first) first.focus({ preventScroll: true });
+          S.$$('input[type=tel]', root).forEach(function (el) {
+            el.addEventListener('blur', function () { var p = S.phone.parse(el.value); if (p) el.value = p.display; });
+          });
+          var lb = $('#obLoc');
+          if (lb) lb.addEventListener('click', function () {
+            lb.disabled = true; $('#obLocMsg').textContent = 'Waiting for your phone\u2026';
+            S.geo.prime().then(function (r) {
+              d.loc = r.ok ? 'ok' : r.reason; lb.disabled = false;
+              $('#obLocMsg').innerHTML = r.ok ? '<span class="ok">Location works (accurate to about ' + r.accuracy + ' m).</span>' : '<span class="bad">' + esc(S.geo.explain(r.reason)) + '</span>';
+            });
+          });
           $('#wizBack').addEventListener('click', function () { read(); d.step -= 1; draw(''); });
           $('#wiz').addEventListener('submit', function (e) {
             e.preventDefault(); read();
             var msg = check(); if (msg) return draw(msg);
-            if (d.step < 3) { d.step += 1; return draw(''); }
+            if (d.step < 4) { d.step += 1; return draw(''); }
+            var go = $('#wiz button[type=submit]'); go.disabled = true; go.textContent = 'Saving\u2026';
             api.completeOnboarding({
               name: d.name, lang: d.lang, pin: d.pin,
-              contacts: d.contacts.filter(function (c) { return c.name && c.phone; }),
+              contacts: d.contacts.filter(function (c) { return c.name && c.phone; }).map(function (c) { return { name: c.name, phone: S.phone.parse(c.phone).e164, relation: c.relation }; }),
               plan: d.routine.filter(function (r) { return r.on; }).map(function (r) { return { time: r.time, title: r.title, icon: r.icon }; })
             }).then(function () { root.hidden = true; root.innerHTML = ''; resolve(); })
               .catch(function (er) { draw(er.message); });
